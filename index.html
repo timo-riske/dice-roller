@@ -268,11 +268,57 @@
   }
   .name-row input:focus { outline: none; border-color: var(--accent); }
   .error { color: #ff9a8a; font-size: .9rem; min-height: 1.2em; }
+  /* Settings */
+  .gear {
+    position: fixed;
+    top: max(.6rem, env(safe-area-inset-top));
+    right: max(.6rem, env(safe-area-inset-right));
+    width: 2.6rem;
+    height: 2.6rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .gear:hover { color: var(--fg); }
+  dialog.settings {
+    width: min(26rem, calc(100vw - 2rem));
+    border: 0;
+    border-radius: 1rem;
+    padding: 1.3rem 1.4rem;
+    background: #2a3656;
+    color: var(--fg);
+  }
+  dialog.settings::backdrop { background: rgba(0,0,0,.55); }
+  dialog.settings h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+  .setting { display: flex; gap: .9rem; align-items: flex-start; cursor: pointer; }
+  .setting input { width: 1.4rem; height: 1.4rem; margin: .1rem 0 0; accent-color: var(--accent); flex: none; }
+  .setting b { display: block; margin-bottom: .25rem; }
+  .setting small { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  dialog.settings .btn { display: block; margin: 1.3rem 0 0 auto; padding: .55rem 1.4rem; }
   .results { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.7; }
   .results span { color: var(--muted); font-size: .95rem; }
 </style>
 </head>
 <body>
+  <button type="button" class="gear" id="openSettings" aria-label="Settings">&#9881;&#xFE0E;</button>
+  <dialog class="settings" id="settings">
+    <h2>Settings</h2>
+    <label class="setting">
+      <input type="checkbox" id="handoverSetting">
+      <span>
+        <b>Hand-over step between players</b>
+        <small>After each roll, tap &ldquo;Pass the phone to &hellip;&rdquo;, and a shake only counts once
+          the new player holds the phone still. Turn off to start the next turn immediately,
+          so the next shake rolls right away.</small>
+      </span>
+    </label>
+    <form method="dialog"><button class="btn">Done</button></form>
+  </dialog>
+
   <h1>Dice Roller</h1>
 
   <div class="modes" role="group" aria-label="Visual">
@@ -645,7 +691,7 @@
       if (e.key === 'Enter') { e.preventDefault(); roll('key'); }
       return;   // a space is part of the name
     }
-    if (e.target.closest && e.target.closest('button')) return;   // the button handles it itself
+    if (e.target.closest && e.target.closest('button, input, dialog')) return;   // they handle it themselves
     e.preventDefault();
     roll('key');
   });
@@ -668,6 +714,8 @@
   //         their result above the next player's name field),
   // }
   const GAME_KEY = 'dice-game';
+  const HANDOVER_KEY = 'dice-handover';
+  let handover = localStorage.getItem(HANDOVER_KEY) !== 'off';   // on by default
   let pendingName = '';
 
   function loadGame() {
@@ -715,7 +763,7 @@
 
   // A new player is holding the phone: shaking only counts once it has been held still.
   function beginTurn() {
-    disarmShake();
+    if (handover) disarmShake();
     if (game.phase === 'name') nameInput.value = '';
     renderGame();
     if (game.phase === 'name') nameInput.focus();
@@ -739,9 +787,14 @@
       game.turn = game.players.length;
       game.phase = 'name';
       saveGame();
-      disarmShake();
+      if (handover) disarmShake();
       nameInput.value = '';
       renderGame();
+      return;
+    }
+    if (!handover) {
+      // No hand-over step: the next player's turn starts right away, with this result shown above it.
+      passOn(true);
       return;
     }
     game.phase = 'rolled';
@@ -766,7 +819,9 @@
     passOn();
   }
 
-  function passOn() {
+  // showPrev: keep the result of the roll that was just made visible on the next turn.
+  function passOn(showPrev = false) {
+    game.prev = showPrev === true ? game.turn : null;
     const next = nextPlayer(game.turn);
     if (!next) {
       game.phase = 'done';
@@ -832,15 +887,23 @@
         }
         promptEl.append(`Player ${ps.length + 1}: enter your name, then roll`);
         if (ps.length >= 2) {
+          // The phone comes back to the first player without a six (players with one are skipped).
+          const first = ps.find(p => !p.six);
           actionsEl.append(el('button', { type: 'button', class: 'btn', onclick: closePlayerList },
-            `I'm ${ps[0].name} again`));
+            first ? `I'm ${first.name} again` : 'Everybody has rolled a six already'));
         }
       }
       const problem = nameProblem();
       nameError.textContent = problem === 'empty' ? '' : problem;
       nameInput.disabled = spinning;
     } else if (phase === 'ready') {
-      promptEl.textContent = `${current.name}'s turn`;
+      promptEl.replaceChildren();
+      if (game.prev != null && ps[game.prev]) {
+        const prev = el('span', { class: 'prev' }, `${ps[game.prev].name} rolled a ${game.last}`);
+        if (game.last === 6) prev.append(el('span', { class: 'six' }, ' — a six!'));
+        promptEl.append(prev);
+      }
+      promptEl.append(`${current.name}'s turn`);
     } else if (phase === 'rolled') {
       promptEl.replaceChildren(`${current.name} rolled a ${game.last}`);
       if (game.last === 6) promptEl.append(el('span', { class: 'six' }, ' — a six!'));
@@ -874,9 +937,21 @@
   });
   nameInput.addEventListener('input', renderGame);
 
+  const settingsDlg = document.getElementById('settings');
+  const handoverBox = document.getElementById('handoverSetting');
+  document.getElementById('openSettings').addEventListener('click', () => {
+    handoverBox.checked = handover;
+    settingsDlg.showModal();
+  });
+  handoverBox.addEventListener('change', () => {
+    handover = handoverBox.checked;
+    localStorage.setItem(HANDOVER_KEY, handover ? 'on' : 'off');
+    if (!handover) shakeArmed = true;
+  });
+
   // ---- Shake detection ---------------------------------------------------
   const SHAKE_THRESHOLD = 15;  // m/s², change in acceleration between samples
-  const COOLDOWN_MS = 900;     // one roll per shake
+  const COOLDOWN_MS = 900;     // shaking must pause this long before it can roll again
   const CALM_DELTA = 3;        // below this the phone counts as held still
   const CALM_MS = 800;         // how long it must be still before a new player's shake counts
   let last = null;
@@ -904,9 +979,10 @@
       if (!shakeArmed) {
         if (delta > CALM_DELTA) calmSince = now;
         else if (now - calmSince > CALM_MS) shakeArmed = true;
-      } else if (delta > SHAKE_THRESHOLD && now - lastShake > COOLDOWN_MS) {
+      } else if (delta > SHAKE_THRESHOLD) {
+        // Shaking that goes on during a roll (or right after) doesn't start another one.
+        if (!spinning && now - lastShake > COOLDOWN_MS) roll('shake');
         lastShake = now;
-        roll('shake');
       }
     }
     last = { x: a.x, y: a.y, z: a.z };

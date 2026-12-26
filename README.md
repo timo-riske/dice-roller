@@ -14,8 +14,11 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
     players who already have a six are skipped (shown green in the player list). At the end the
     app lists the order in which players got their six.
   - The game is saved in the browser (`localStorage`), so a reload doesn't lose it.
-  - After the phone is passed on, a shake only rolls once the phone has been held still for
-    about a second, so the handover doesn't roll by accident.
+  - **Settings (⚙, top right) → "Hand-over step between players"** (on by default):
+    - on: after each roll, tap "Pass the phone to …"; a shake then only rolls once the new player
+      has held the phone still for about a second, so the handover doesn't roll by accident;
+    - off: the next player's turn starts as soon as the die lands, and the next shake rolls.
+  - One long shake rolls only once: shaking must pause for about a second before it counts again.
 - **Shake to roll:** on phones with a motion sensor, shaking the device rolls the dice
   (Chrome on Android works without a permission prompt; on iPhone the first tap on
   Roll asks for motion access).
