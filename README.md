@@ -31,6 +31,10 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
     it was left, e.g. after a reload) and keeps the screen on. During a game the page is exactly
     one screen tall: the die/wheel shrinks to the space left, so all buttons stay visible; the
     Dice/Wheel choice moves into ⚙. Pull-to-refresh is blocked while playing.
+  - **Portrait/landscape** is switched by hand with the corner button (shown in full screen; Android
+    only allows locking the orientation there), never by turning the phone, so passing it around
+    doesn't flip it. Landscape puts the die on the left and everything else on the right, which
+    fills the TV when mirroring the phone to a Chromecast.
   - The game is saved in the browser (`localStorage`), so a reload doesn't lose it.
   - **Settings (⚙, top right) → "Hand-over step between players"** (on by default):
     - on: after each roll, tap "Pass the phone to …"; a shake then only rolls once the new player

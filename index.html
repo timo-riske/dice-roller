@@ -453,10 +453,71 @@
   body.in-game .game > * { flex-shrink: 0; }
   body.in-game .game > .results { flex-shrink: 1; min-height: 3.5em; overflow-y: auto; }
   body.in-game .actions .btn { font-size: .98rem; padding: .62rem 1.2rem; }
+
+  /* ---- In a game, landscape: die on the left, everything else on the right ---- */
+  @media (orientation: landscape) {
+    body.in-game {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: minmax(0, 1fr) auto auto auto;
+      grid-template-areas: "stage game" "stage roll" "stage actions" "stage status";
+      column-gap: 1.2rem;
+      row-gap: .45rem;
+      align-items: stretch;   /* an overfull column scrolls instead of spilling over the edges */
+      padding: max(.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+               max(.6rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    }
+    body.in-game .game {
+      grid-area: game;
+      width: 100%;
+      max-width: 30rem;
+      justify-self: center;
+      min-height: 0;
+      overflow-y: auto;   /* only as a last resort with very many players */
+    }
+    body.in-game .stage-wrap { grid-area: stage; height: 100%; }
+    body.in-game button.roll { grid-area: roll; justify-self: center; align-self: center; }
+    body.in-game .actions { grid-area: actions; align-self: center; }
+    body.in-game .status { grid-area: status; justify-self: center; align-self: center; }
+    body.in-game .die { --size: min(11rem, 40cqw, 46cqh); }
+    body.in-game .wheel { --size: min(22rem, 90cqw, 88cqh); }
+    body.in-game .timer { font-size: clamp(1.6rem, 9dvh, 3rem); }
+    body.in-game .prompt { min-height: 3.6rem; font-size: 1.1rem; }
+    body.in-game.summary {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto auto auto;
+      grid-template-areas: "game" "roll" "actions" "status";
+    }
+    body.in-game.summary .game { max-width: 44rem; }
+    /* results screens: the list names everyone, so no timer or player chips here */
+    body.in-game.summary .timer, body.in-game.summary .players, body.in-game.summary .gift-info { display: none; }
+    body.in-game.summary .results { columns: 2; column-gap: 2.5rem; list-style-position: inside; padding-left: 0; }
+  }
+  /* low landscape screens (most phones): tighter right column */
+  @media (orientation: landscape) and (max-height: 430px) {
+    body.in-game { row-gap: .35rem; }
+    body.in-game .game { gap: .3rem; }
+    body.in-game .game-head { min-height: 1.8rem; font-size: .85rem; }
+    body.in-game .timer { font-size: clamp(1.3rem, 8dvh, 2.2rem); }
+    body.in-game .players li { padding: .1rem .55rem; font-size: .8rem; }
+    body.in-game .players.r2 { row-gap: 1.2rem; padding-top: 1rem; }
+    body.in-game .players .gift-icon { font-size: .95rem; }
+    body.in-game .gift-info { font-size: .78rem; margin: 0; }
+    body.in-game .prompt { min-height: 3rem; font-size: 1rem; }
+    body.in-game .prompt .prev { font-size: .82rem; margin-bottom: .1rem; }
+    body.in-game button.roll { padding: .55rem 2.4rem; font-size: 1.15rem; }
+    body.in-game .actions .btn { padding: .45rem 1rem; font-size: .9rem; }
+    body.in-game .results { line-height: 1.45; font-size: 1rem; }
+  }
 </style>
 </head>
 <body>
   <button type="button" class="gear" id="openSettings" aria-label="Settings" data-i18n-aria="settings">&#9881;&#xFE0E;</button>
+  <button type="button" class="gear fs" id="rotate" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+      <rect id="rotateShape" x="3" y="7" width="18" height="10" rx="2"/>
+    </svg>
+  </button>
   <button type="button" class="gear fs" id="fullscreen" aria-label="Full screen" data-i18n-aria="fullscreen" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>
@@ -588,6 +649,8 @@
       appTitle: 'Dice Roller',
       settings: 'Settings',
       fullscreen: 'Full screen',
+      toLandscape: 'Switch to landscape',
+      toPortrait: 'Switch to portrait',
       language: 'Language',
       languageHelp: 'Language of the app.',
       handoverTitle: 'Hand-over step between players',
@@ -672,6 +735,8 @@
       appTitle: 'Würfeln',
       settings: 'Einstellungen',
       fullscreen: 'Vollbild',
+      toLandscape: 'Ins Querformat wechseln',
+      toPortrait: 'Ins Hochformat wechseln',
       language: 'Sprache',
       languageHelp: 'Sprache der App.',
       handoverTitle: 'Übergabe-Schritt zwischen den Spielern',
@@ -779,6 +844,7 @@
   const modeBtns = document.querySelectorAll('[data-mode]');   // top switch and settings
   const hitEl = document.getElementById('hit');
   const fsBtn = document.getElementById('fullscreen');
+  const rotateBtn = document.getElementById('rotate');
   const freeEl = document.getElementById('free');
   const gameEl = document.getElementById('game');
   const roundEl = document.getElementById('gameRound');
@@ -1736,15 +1802,39 @@
   }
 
   // ---- Full screen and screen wake lock (during a game) ----------------------
+  // Orientation: chosen by hand (corner button), never by turning the phone, so passing it around
+  // doesn't flip the layout. Android only allows locking it in full screen.
+  const ORIENT_KEY = 'dice-orient';
+  let orient = localStorage.getItem(ORIENT_KEY) === 'landscape' ? 'landscape' : 'portrait';
+  const canLock = !!(screen.orientation && screen.orientation.lock) && matchMedia('(pointer: coarse)').matches;
+  function lockOrientation() {
+    screen.orientation?.lock?.(orient).catch(() => {});
+  }
   function enterFullscreen() {
     if (!document.fullscreenEnabled || document.fullscreenElement) return;
     document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-      .then(() => screen.orientation?.lock?.('portrait').catch(() => {}))
+      .then(lockOrientation)
       .catch(() => {});
   }
   function updateFullscreenBtn() {
-    fsBtn.hidden = !(game && document.fullscreenEnabled && !document.fullscreenElement);
+    const full = !!document.fullscreenElement;
+    fsBtn.hidden = !(game && document.fullscreenEnabled && !full);
+    rotateBtn.hidden = !(game && full && canLock);
+    // The icon shows the orientation the button switches to.
+    const toLandscape = orient === 'portrait';
+    const shape = document.getElementById('rotateShape');
+    const [x, y, w, h] = toLandscape ? [3, 7, 18, 10] : [7, 3, 10, 18];
+    shape.setAttribute('x', x); shape.setAttribute('y', y);
+    shape.setAttribute('width', w); shape.setAttribute('height', h);
+    rotateBtn.setAttribute('aria-label', t(toLandscape ? 'toLandscape' : 'toPortrait'));
   }
+  rotateBtn.addEventListener('click', () => {
+    orient = orient === 'portrait' ? 'landscape' : 'portrait';
+    localStorage.setItem(ORIENT_KEY, orient);
+    if (document.fullscreenElement) lockOrientation();
+    else enterFullscreen();
+    updateFullscreenBtn();
+  });
   fsBtn.addEventListener('click', enterFullscreen);
   document.addEventListener('fullscreenchange', updateFullscreenBtn);
 
