@@ -49,6 +49,8 @@
     <dt>Cast-Bibliothek</dt><dd id="sdk">lädt …</dd>
     <dt>Cast-Status</dt><dd id="castState">–</dd>
     <dt>Antwortzeit</dt><dd id="rtt">–</dd>
+    <dt>Gerät für eigene App</dt><dd id="pOwn">…</dd>
+    <dt>Gerät für Google-App</dt><dd id="pGoogle">…</dd>
   </dl>
 
   <div class="buttons">
@@ -56,6 +58,9 @@
     <button id="roll" disabled>Test-Wurf senden</button>
     <button id="ping" disabled>Antwortzeit messen</button>
     <button id="stop" disabled>Beenden</button>
+  </div>
+  <div class="buttons">
+    <button id="direct">Eigene App direkt starten (ohne Cast-Bibliothek)</button>
   </div>
 
   <div id="log"></div>
@@ -149,6 +154,39 @@ function send(obj) {
   if (!session) return log('Nicht verbunden.');
   session.sendMessage(NS, obj).catch(e => log('Senden fehlgeschlagen:', errText(e)));
 }
+
+// Diagnosis without the Cast library: ask Chrome directly (Presentation API) whether it sees a
+// device for our app and for Google's Default Media Receiver, and try launching ours directly.
+const clientId = String(Math.floor(Math.random() * 1e12));
+const castUrl = app => `cast:${app}?clientId=${clientId}`;
+for (const [el, app] of [['pOwn', APP_ID], ['pGoogle', 'CC1AD845']]) {
+  if (!('PresentationRequest' in window)) { $(el).textContent = '–'; continue; }
+  new PresentationRequest([castUrl(app)]).getAvailability()
+    .then(av => {
+      const show = () => {
+        $(el).textContent = av.value ? 'ja' : 'nein';
+        $(el).className = av.value ? 'yes' : 'no';
+        log(`Presentation API, App ${app}:`, av.value ? 'Gerät gefunden' : 'kein Gerät');
+      };
+      show();
+      av.onchange = show;
+    })
+    .catch(e => { $(el).textContent = 'unbekannt'; log(`getAvailability(${app}):`, errText(e)); });
+}
+let direct = null;
+$('direct').onclick = () => {
+  if (direct) { direct.terminate(); direct = null; $('direct').textContent = 'Eigene App direkt starten (ohne Cast-Bibliothek)'; return; }
+  log('Starte eigene App direkt …');
+  new PresentationRequest([castUrl(APP_ID)]).start()
+    .then(c => {
+      direct = c;
+      $('direct').textContent = 'Direkt gestartete App beenden';
+      log('Direktstart erfolgreich – der TV sollte jetzt unsere Seite zeigen. Status:', c.state);
+      c.onclose = e => log('Direktstart: geschlossen:', e.reason, e.message || '');
+      c.onterminate = () => log('Direktstart: beendet');
+    })
+    .catch(e => log('Direktstart fehlgeschlagen:', e.name, e.message));
+};
 
 $('roll').onclick = () => {
   const value = 1 + Math.floor(Math.random() * 6);
