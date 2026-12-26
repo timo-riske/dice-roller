@@ -2,6 +2,7 @@
 
 A tiny single-page dice roller (`index.html`, no dependencies, no build step).
 
+- **German and English:** chosen automatically from the phone's language, switchable in ⚙ → Sprache/Language.
 - Tap **Roll** (or press Space/Enter) to roll; choose 1–6 dice with − / +.
 - Two visuals, switchable at the top (the choice is remembered): **Dice** with pips, or a
   roulette-style **Wheel** with 24 pockets (each number 1–6 four times) that spins down under a
