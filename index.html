@@ -16,8 +16,11 @@
     --gold: #d9b45a;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
   body {
+    min-height: 100vh;
+    min-height: 100dvh;
     background: var(--bg);
     color: var(--fg);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -190,6 +193,83 @@
 
   .status { font-size: .9rem; color: var(--muted); text-align: center; max-width: 22rem; min-height: 1.2em; }
   .status.ok { color: #8fd19e; }
+
+  /* Buttons outside the big Roll button */
+  .btn {
+    font: inherit;
+    font-size: 1.05rem;
+    font-weight: 700;
+    padding: .75rem 1.6rem;
+    border-radius: 999px;
+    border: 2px solid var(--muted);
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .link-btn {
+    font: inherit; font-size: .9rem; color: var(--muted);
+    background: none; border: 0; padding: .2rem; text-decoration: underline; cursor: pointer;
+  }
+  .free { display: flex; flex-direction: column; align-items: center; gap: 1.2rem; }
+  .actions { display: flex; flex-direction: column; align-items: center; gap: .7rem; }
+
+  /* Game */
+  .game {
+    width: min(100%, 26rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .8rem;
+  }
+  .game-head {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--muted);
+    font-size: .95rem;
+  }
+  .players {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .45rem;
+  }
+  .players li {
+    padding: .3rem .85rem;
+    border-radius: 999px;
+    background: #33405f;
+    border: 2px solid transparent;
+    font-size: .95rem;
+  }
+  .players li.done { background: #2e9e5b; }
+  .players li.done::before { content: "\2713\00a0"; }
+  .players li.current { border-color: var(--accent); font-weight: 700; }
+  .players li.pending { background: transparent; border-style: dashed; color: var(--muted); }
+  .prompt { margin: 0; font-size: 1.35rem; font-weight: 700; text-align: center; }
+  .prompt .six { color: #8fd19e; }
+  .prompt .prev { display: block; margin-bottom: .35rem; font-size: 1.05rem; font-weight: 600; color: var(--muted); }
+  .name-row { display: flex; flex-direction: column; align-items: center; gap: .3rem; }
+  .name-row input {
+    font: inherit;
+    font-size: 1.2rem;
+    width: min(16rem, 80vw);
+    padding: .6rem .9rem;
+    border-radius: .7rem;
+    border: 2px solid var(--muted);
+    background: #16203a;
+    color: var(--fg);
+    text-align: center;
+  }
+  .name-row input:focus { outline: none; border-color: var(--accent); }
+  .error { color: #ff9a8a; font-size: .9rem; min-height: 1.2em; }
+  .results { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.7; }
+  .results span { color: var(--muted); font-size: .95rem; }
 </style>
 </head>
 <body>
@@ -200,15 +280,35 @@
     <button type="button" data-mode="wheel">Wheel</button>
   </div>
 
+  <section class="game" id="game" hidden>
+    <div class="game-head">
+      <span id="gameRound"></span>
+      <button type="button" class="link-btn" id="endGame">End game</button>
+    </div>
+    <ol class="players" id="players"></ol>
+    <p class="prompt" id="prompt" aria-live="polite"></p>
+    <div class="name-row" id="nameRow" hidden>
+      <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words"
+             enterkeyhint="go" placeholder="Your name" aria-label="Your name">
+      <div class="error" id="nameError"></div>
+    </div>
+    <ol class="results" id="results" hidden></ol>
+  </section>
+
   <div class="stage" id="stage" aria-live="polite"></div>
   <div class="total" id="total"></div>
 
   <button class="roll" id="roll" type="button">Roll</button>
 
-  <div class="count">
-    <button type="button" id="less" aria-label="Fewer">&minus;</button>
-    <output id="countLabel"></output>
-    <button type="button" id="more" aria-label="More">+</button>
+  <div class="actions" id="actions" hidden></div>
+
+  <div class="free" id="free">
+    <div class="count">
+      <button type="button" id="less" aria-label="Fewer">&minus;</button>
+      <output id="countLabel"></output>
+      <button type="button" id="more" aria-label="More">+</button>
+    </div>
+    <button type="button" class="btn" id="newGame">Start a game</button>
   </div>
 
   <div class="status" id="status"></div>
@@ -237,11 +337,25 @@
   const lessBtn = document.getElementById('less');
   const moreBtn = document.getElementById('more');
   const modeBtns = document.querySelectorAll('.modes button');
+  const freeEl = document.getElementById('free');
+  const gameEl = document.getElementById('game');
+  const roundEl = document.getElementById('gameRound');
+  const playersEl = document.getElementById('players');
+  const promptEl = document.getElementById('prompt');
+  const nameRow = document.getElementById('nameRow');
+  const nameInput = document.getElementById('nameInput');
+  const nameError = document.getElementById('nameError');
+  const resultsEl = document.getElementById('results');
+  const actionsEl = document.getElementById('actions');
 
   let mode = localStorage.getItem('dice-mode') === 'wheel' ? 'wheel' : 'dice';
   let count = Number(localStorage.getItem('dice-count')) || 1;
   let spinning = false;
   let spinTimer = 0;
+  let game = null;   // the running game, see "Game" below
+
+  // A game always rolls a single die (or wheel); free play uses the chosen count.
+  const diceCount = () => game ? 1 : count;
 
   function randomInt(n) {
     // Unbiased integer in 0..n-1.
@@ -266,7 +380,7 @@
   // Cube rotation [x, y] (degrees, modulo 360) that turns each value's face towards the viewer.
   const SHOW = { 1: [0, 0], 6: [0, 180], 2: [-90, 0], 5: [90, 0], 3: [0, -90], 4: [0, 90] };
 
-  function makeDie() {
+  function makeDie(value = 1) {
     const die = document.createElement('div');
     die.className = 'die';
     die.setAttribute('role', 'img');
@@ -288,7 +402,8 @@
     shadow.className = 'shadow';
     hop.appendChild(cube);
     die.append(hop, shadow);
-    die.rot = { x: 0, y: 0, z: 0 };
+    die.rot = { x: SHOW[value][0], y: SHOW[value][1], z: 0 };
+    cube.style.transform = `rotateZ(0deg) rotateX(${die.rot.x}deg) rotateY(${die.rot.y}deg)`;
     return die;
   }
 
@@ -305,8 +420,8 @@
 
   function rollDice() {
     let dice = [...stage.querySelectorAll('.die')];
-    if (dice.length !== count) {
-      dice = Array.from({ length: count }, makeDie);
+    if (dice.length !== diceCount()) {
+      dice = Array.from({ length: diceCount() }, () => makeDie());
       stage.replaceChildren(...dice);
       void stage.offsetWidth;
     }
@@ -342,10 +457,8 @@
     if (navigator.vibrate) navigator.vibrate(30);
     clearTimeout(spinTimer);
     spinTimer = setTimeout(() => {
-      showTotal(values);
-      spinning = false;
-      rollBtn.disabled = false;
       if (navigator.vibrate) navigator.vibrate([20, 60, 20]);
+      landed(values);
     }, longest * 1000);
   }
 
@@ -396,15 +509,15 @@
   }
 
   function buildWheels() {
-    const wheels = Array.from({ length: count }, makeWheel);
+    const wheels = Array.from({ length: diceCount() }, makeWheel);
     stage.replaceChildren(...wheels);
-    stage.classList.toggle('two', count === 2);
+    stage.classList.toggle('two', diceCount() === 2);
     return wheels;
   }
 
   function spinWheels() {
     let wheels = [...stage.querySelectorAll('.wheel')];
-    if (wheels.length !== count) wheels = buildWheels();
+    if (wheels.length !== diceCount()) wheels = buildWheels();
     // Force a layout so a freshly built wheel animates from its start angle.
     void stage.offsetWidth;
 
@@ -443,24 +556,41 @@
         wheel.querySelector(`[data-pocket="${wheel.pocket}"]`).classList.add('win');
         wheel.setAttribute('aria-label', `Wheel showing ${values[i]}`);
       });
-      showTotal(values);
-      spinning = false;
-      rollBtn.disabled = false;
       if (navigator.vibrate) navigator.vibrate(40);
+      landed(values);
     }, longest * 1000 + 50);
   }
 
   // ---- Controls --------------------------------------------------------------
-  function roll() {
-    if (spinning) return;
+  function roll(source) {
+    if (spinning || !canRoll()) return;
+    if (source === 'shake' && !shakeArmed) return;
+    if (game && game.phase === 'name') {
+      pendingName = nameInput.value.trim();
+      nameInput.blur();
+    }
+    totalEl.textContent = '';
     if (mode === 'wheel') spinWheels();
     else rollDice();
+    renderGame();
+  }
+
+  // Called when every die/wheel of a roll has come to rest.
+  function landed(values) {
+    spinning = false;
+    if (game) gameRolled(values[0]);
+    else showTotal(values);
+    updateRollBtn();
   }
 
   function stopSpin() {
     clearTimeout(spinTimer);
     spinning = false;
-    rollBtn.disabled = false;
+    updateRollBtn();
+  }
+
+  function updateRollBtn() {
+    rollBtn.disabled = spinning || !canRoll();
   }
 
   function updateControls() {
@@ -468,17 +598,25 @@
     countLabel.textContent = `${count} ${count === 1 ? noun[0] : noun[1]}`;
     lessBtn.disabled = count <= 1;
     moreBtn.disabled = count >= MAX_COUNT;
-    stage.classList.toggle('many', count > 2);
-    stage.classList.toggle('two', count === 2);
+    stage.classList.toggle('many', diceCount() > 2);
+    stage.classList.toggle('two', diceCount() === 2);
     modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   }
 
   function showIdle() {
-    // Wheel mode shows still wheels until the first spin; dice mode rolls right away.
     stopSpin();
     updateControls();
-    if (mode === 'wheel') { buildWheels(); totalEl.textContent = ''; }
-    else rollDice();
+    totalEl.textContent = '';
+    if (game) {
+      // In a game, show a still die (with the last result, if any) until the next roll.
+      if (mode === 'wheel') buildWheels();
+      else stage.replaceChildren(makeDie(game.last || 1));
+    } else if (mode === 'wheel') {
+      buildWheels();   // still wheels until the first spin
+    } else {
+      rollDice();      // dice roll right away
+    }
+    renderGame();
   }
 
   function setCount(n) {
@@ -488,7 +626,7 @@
   }
 
   function setMode(m) {
-    if (m === mode) return;
+    if (m === mode || spinning) return;
     mode = m;
     localStorage.setItem('dice-mode', mode);
     showIdle();
@@ -496,22 +634,262 @@
 
   rollBtn.addEventListener('click', () => {
     requestMotionPermission();
-    roll();
+    roll('button');
   });
   lessBtn.addEventListener('click', () => setCount(count - 1));
   moreBtn.addEventListener('click', () => setCount(count + 1));
   modeBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.addEventListener('keydown', e => {
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); roll(); }
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (e.target === nameInput) {
+      if (e.key === 'Enter') { e.preventDefault(); roll('key'); }
+      return;   // a space is part of the name
+    }
+    if (e.target.closest && e.target.closest('button')) return;   // the button handles it itself
+    e.preventDefault();
+    roll('key');
   });
+
+  // ---- Game ------------------------------------------------------------------
+  // Round 1: players take turns, one roll per turn, until everyone has rolled a six.
+  // In the first go-around each player enters their name before rolling. After a roll the
+  // next player can enter their name right away; when the phone is back with the first
+  // player, they tap "I'm <first player> again", which closes the list. From then on,
+  // players who already have a six are skipped.
+  //
+  // game = {
+  //   round: 1, goAround: 1, setupDone: false,
+  //   players: [{ name, six: false, sixAt: null /* go-around of their six */, rolls: 0 }],
+  //   turn: index of the current player,
+  //   phase: 'name' (new player enters name) | 'ready' (waiting for roll)
+  //        | 'rolled' (result shown, pass the phone on) | 'done' (round finished),
+  //   last: last rolled value,
+  //   prev: during the first go-around, index of the player who rolled last (shown with
+  //         their result above the next player's name field),
+  // }
+  const GAME_KEY = 'dice-game';
+  let pendingName = '';
+
+  function loadGame() {
+    try {
+      const g = JSON.parse(localStorage.getItem(GAME_KEY));
+      return g && Array.isArray(g.players) && g.phase ? g : null;
+    } catch {
+      return null;
+    }
+  }
+  function saveGame() {
+    if (game) localStorage.setItem(GAME_KEY, JSON.stringify(game));
+    else localStorage.removeItem(GAME_KEY);
+  }
+
+  function nameProblem() {
+    const name = nameInput.value.trim();
+    if (!name) return 'empty';
+    if (game.players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+      return `${name} is already playing.`;
+    }
+    return '';
+  }
+
+  function canRoll() {
+    if (!game) return true;
+    if (game.phase === 'ready') return true;
+    if (game.phase === 'name') return !nameProblem();
+    return false;
+  }
+
+  function startGame() {
+    game = { round: 1, goAround: 1, setupDone: false, players: [], turn: 0, phase: 'name', last: null, prev: null };
+    saveGame();
+    showIdle();
+    beginTurn();
+  }
+
+  function endGame() {
+    game = null;
+    saveGame();
+    shakeArmed = true;
+    showIdle();
+  }
+
+  // A new player is holding the phone: shaking only counts once it has been held still.
+  function beginTurn() {
+    disarmShake();
+    if (game.phase === 'name') nameInput.value = '';
+    renderGame();
+    if (game.phase === 'name') nameInput.focus();
+  }
+
+  function gameRolled(value) {
+    if (game.phase === 'name') {
+      game.players.push({ name: pendingName, six: false, sixAt: null, rolls: 0 });
+      game.turn = game.players.length - 1;
+    }
+    const player = game.players[game.turn];
+    player.rolls++;
+    if (value === 6) {
+      player.six = true;
+      player.sixAt = game.goAround;
+    }
+    game.last = value;
+    if (!game.setupDone) {
+      // Next player enters their name right away (no keyboard yet: let everyone see the result).
+      game.prev = game.turn;
+      game.turn = game.players.length;
+      game.phase = 'name';
+      saveGame();
+      disarmShake();
+      nameInput.value = '';
+      renderGame();
+      return;
+    }
+    game.phase = 'rolled';
+    saveGame();
+    renderGame();
+  }
+
+  // Index of the next player without a six after `from`, and whether that wraps around.
+  function nextPlayer(from) {
+    const ps = game.players;
+    for (let step = 1; step <= ps.length; step++) {
+      const i = (from + step) % ps.length;
+      if (!ps[i].six) return { index: i, wraps: from + step >= ps.length };
+    }
+    return null;   // everyone has a six
+  }
+
+  function closePlayerList() {
+    game.setupDone = true;
+    game.prev = null;
+    game.turn = game.players.length - 1;   // so the next go-around starts with player 1
+    passOn();
+  }
+
+  function passOn() {
+    const next = nextPlayer(game.turn);
+    if (!next) {
+      game.phase = 'done';
+      saveGame();
+      renderGame();
+      return;
+    }
+    if (next.wraps) game.goAround++;
+    game.turn = next.index;
+    game.phase = 'ready';
+    saveGame();
+    beginTurn();
+  }
+
+  function el(tag, attrs = {}, text) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'onclick') e.addEventListener('click', v);
+      else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+    }
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function renderGame() {
+    gameEl.hidden = !game;
+    freeEl.hidden = !!game;
+    actionsEl.hidden = !game;
+    if (!game) {
+      rollBtn.hidden = false;
+      updateRollBtn();
+      return;
+    }
+    const ps = game.players;
+    const phase = game.phase;
+    const current = ps[game.turn];
+
+    roundEl.textContent = phase === 'done'
+      ? `Round ${game.round} · finished`
+      : `Round ${game.round} · Go-around ${game.goAround}`;
+
+    // Player list: green = has a six, outlined = whose turn it is.
+    const chips = ps.map((p, i) => el('li', {
+      class: [p.six && 'done', i === game.turn && phase !== 'done' && 'current'].filter(Boolean).join(' '),
+    }, p.name));
+    if (phase === 'name') chips.push(el('li', { class: 'pending current' }, `Player ${ps.length + 1}`));
+    playersEl.replaceChildren(...chips);
+
+    nameRow.hidden = phase !== 'name';
+    resultsEl.hidden = phase !== 'done';
+    rollBtn.hidden = phase === 'rolled' || phase === 'done';
+    actionsEl.replaceChildren();
+
+    if (phase === 'name') {
+      promptEl.replaceChildren();
+      if (spinning) {
+        promptEl.textContent = `${pendingName} rolls…`;
+      } else {
+        if (game.prev != null && ps[game.prev]) {
+          const prev = el('span', { class: 'prev' }, `${ps[game.prev].name} rolled a ${game.last}`);
+          if (game.last === 6) prev.append(el('span', { class: 'six' }, ' — a six!'));
+          promptEl.append(prev);
+        }
+        promptEl.append(`Player ${ps.length + 1}: enter your name, then roll`);
+        if (ps.length >= 2) {
+          actionsEl.append(el('button', { type: 'button', class: 'btn', onclick: closePlayerList },
+            `I'm ${ps[0].name} again`));
+        }
+      }
+      const problem = nameProblem();
+      nameError.textContent = problem === 'empty' ? '' : problem;
+      nameInput.disabled = spinning;
+    } else if (phase === 'ready') {
+      promptEl.textContent = `${current.name}'s turn`;
+    } else if (phase === 'rolled') {
+      promptEl.replaceChildren(`${current.name} rolled a ${game.last}`);
+      if (game.last === 6) promptEl.append(el('span', { class: 'six' }, ' — a six!'));
+
+      const next = nextPlayer(game.turn);
+      const label = !next ? 'Show results'
+        : next.index === game.turn ? `${current.name}, roll again`   // the only one left without a six
+        : `Pass the phone to ${ps[next.index].name}`;
+      actionsEl.append(el('button', { type: 'button', class: 'btn primary', onclick: passOn }, label));
+    } else if (phase === 'done') {
+      promptEl.textContent = `Round ${game.round} complete!`;
+      // Order in which the players got their six (same go-around: order of play).
+      const order = ps.map((p, i) => ({ ...p, i })).sort((a, b) => a.sixAt - b.sixAt || a.i - b.i);
+      resultsEl.replaceChildren(...order.map(p => {
+        const li = el('li', {}, p.name + ' ');
+        li.append(el('span', {}, `six on roll ${p.rolls}`));
+        return li;
+      }));
+      actionsEl.append(
+        el('button', { type: 'button', class: 'btn primary', disabled: true }, 'Round 2 — coming soon'),
+        el('button', { type: 'button', class: 'btn', onclick: startGame }, 'New game'),
+        el('button', { type: 'button', class: 'btn', onclick: endGame }, 'Back to free rolling'),
+      );
+    }
+    updateRollBtn();
+  }
+
+  document.getElementById('newGame').addEventListener('click', startGame);
+  document.getElementById('endGame').addEventListener('click', () => {
+    if (game.phase === 'done' || confirm('End this game? Its progress will be lost.')) endGame();
+  });
+  nameInput.addEventListener('input', renderGame);
 
   // ---- Shake detection ---------------------------------------------------
   const SHAKE_THRESHOLD = 15;  // m/s², change in acceleration between samples
   const COOLDOWN_MS = 900;     // one roll per shake
+  const CALM_DELTA = 3;        // below this the phone counts as held still
+  const CALM_MS = 800;         // how long it must be still before a new player's shake counts
   let last = null;
   let lastShake = 0;
   let motionSeen = false;
   let listening = false;
+  // After the phone is passed on, the handover itself must not count as a shake.
+  let shakeArmed = true;
+  let calmSince = 0;
+  function disarmShake() {
+    shakeArmed = false;
+    calmSince = performance.now();
+  }
 
   function onMotion(e) {
     const a = e.accelerationIncludingGravity || e.acceleration;
@@ -523,9 +901,12 @@
     if (last) {
       const delta = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
       const now = performance.now();
-      if (delta > SHAKE_THRESHOLD && now - lastShake > COOLDOWN_MS) {
+      if (!shakeArmed) {
+        if (delta > CALM_DELTA) calmSince = now;
+        else if (now - calmSince > CALM_MS) shakeArmed = true;
+      } else if (delta > SHAKE_THRESHOLD && now - lastShake > COOLDOWN_MS) {
         lastShake = now;
-        roll();
+        roll('shake');
       }
     }
     last = { x: a.x, y: a.y, z: a.z };
@@ -562,6 +943,8 @@
     }
   }
 
+  game = loadGame();
+  if (game) disarmShake();
   showIdle();
 })();
 </script>

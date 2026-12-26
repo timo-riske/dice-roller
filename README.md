@@ -6,6 +6,16 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
 - Two visuals, switchable at the top (the choice is remembered): **Dice** with pips, or a
   roulette-style **Wheel** with 24 pockets (each number 1–6 four times) that spins down under a
   pointer.
+- **Game mode** (one device passed from player to player; "Start a game"). Each turn is one
+  roll of one die/wheel. So far only round 1 is implemented:
+  - **Round 1:** players take turns until everyone has rolled a six. In the first go-around each
+    player enters their name before rolling; right after a roll the next player can enter theirs.
+    When the phone is back with the first player, they tap "I'm <first player> again". From then on
+    players who already have a six are skipped (shown green in the player list). At the end the
+    app lists the order in which players got their six.
+  - The game is saved in the browser (`localStorage`), so a reload doesn't lose it.
+  - After the phone is passed on, a shake only rolls once the phone has been held still for
+    about a second, so the handover doesn't roll by accident.
 - **Shake to roll:** on phones with a motion sensor, shaking the device rolls the dice
   (Chrome on Android works without a permission prompt; on iPhone the first tap on
   Roll asks for motion access).
