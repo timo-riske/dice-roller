@@ -61,6 +61,19 @@
     <button id="stop" disabled>Beenden</button>
   </div>
 
+  <h1>Test 2: Registrierte Cast-App starten</h1>
+  <p style="color:#a9b3c9; margin-top:-.4rem">Prüft mit Googles eingebauter Cast-App (Default Media Receiver), ob Chrome auf
+    dem Handy Cast-Apps per App-ID starten kann – die Grundlage für eine eigene registrierte TV-App.</p>
+  <dl class="facts">
+    <dt>Gerät für <code>cast:</code>-Adresse</dt><dd id="avail2a">…</dd>
+    <dt>Gerät für Cast-App-Link</dt><dd id="avail2b">…</dd>
+    <dt>Verbindung</dt><dd id="state2">keine</dd>
+  </dl>
+  <div class="buttons">
+    <button class="primary" id="start2">Cast-App auf TV starten</button>
+    <button id="stop2" disabled>Cast-App beenden</button>
+  </div>
+
   <div id="log"></div>
 
 <script>
@@ -172,6 +185,51 @@
     send({ type: 'ping', id });
   };
   $('stop').onclick = () => { if (conn) conn.terminate(); };
+
+  // ---- Test 2: launch a Cast receiver app by its app ID ----------------------
+  // CC1AD845 = Google's Default Media Receiver (needs no registration). If Chrome on the phone
+  // finds a device for this and can start it, a registered receiver of our own would work too.
+  const APP = 'CC1AD845';
+  const clientId = String(Math.floor(Math.random() * 1e12));
+  const castUrls = {
+    a: `cast:${APP}?clientId=${clientId}`,
+    b: `https://google.com/cast#__castAppId__=${APP}/__castClientId__=${clientId}`,
+  };
+  for (const [k, url] of Object.entries(castUrls)) {
+    try {
+      new PresentationRequest([url]).getAvailability()
+        .then(av => {
+          const show = () => {
+            yesNo($('avail2' + k), av.value);
+            log(`Test 2 (${k === 'a' ? 'cast:' : 'App-Link'}): Gerät`, av.value ? 'gefunden' : 'nicht gefunden');
+          };
+          show();
+          av.onchange = show;
+        })
+        .catch(e => { $('avail2' + k).textContent = 'unbekannt'; log(`Test 2 (${k}) getAvailability():`, errText(e)); });
+    } catch (e) {
+      $('avail2' + k).textContent = 'Fehler';
+      log(`Test 2 (${k}) PresentationRequest:`, errText(e));
+    }
+  }
+
+  let conn2 = null;
+  $('start2').onclick = () => {
+    log('Test 2: starte Cast-App … (Geräteauswahl sollte erscheinen)');
+    new PresentationRequest([castUrls.a, castUrls.b]).start()
+      .then(c => {
+        conn2 = c;
+        log('Test 2: start() erfolgreich – auf dem TV sollte jetzt die Cast-Startseite zu sehen sein. Adresse:', c.url);
+        const update = () => { $('state2').textContent = c.state; $('stop2').disabled = c.state === 'terminated'; };
+        update();
+        c.onconnect = () => { log('Test 2: verbunden'); update(); };
+        c.onclose = e => { log('Test 2: geschlossen:', e.reason, e.message || ''); update(); };
+        c.onterminate = () => { log('Test 2: beendet'); update(); };
+        c.onmessage = e => log('Test 2: Nachricht:', String(e.data).slice(0, 200));
+      })
+      .catch(e => log('Test 2: start() fehlgeschlagen:', errText(e)));
+  };
+  $('stop2').onclick = () => { if (conn2) conn2.terminate(); };
 })();
 </script>
 </body>
