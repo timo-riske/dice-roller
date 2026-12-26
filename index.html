@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a44">
+<title>Dice Roller</title>
+<style>
+  :root {
+    --bg: #1f2a44;
+    --fg: #f4f1ea;
+    --muted: #a9b3c9;
+    --die: #fbfaf7;
+    --pip: #1f2a44;
+    --accent: #e8604c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.6rem;
+    padding: 1.5rem;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1 { margin: 0; font-size: 1.4rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+
+  .dice {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.2rem;
+    min-height: 9rem;
+    align-items: center;
+  }
+  .die {
+    --size: min(36vw, 9rem);
+    width: var(--size);
+    height: var(--size);
+    background: var(--die);
+    border-radius: 18%;
+    box-shadow: 0 .4rem 0 #c9c3b6, 0 .8rem 1.6rem rgba(0,0,0,.35);
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    padding: 14%;
+  }
+  .dice.many .die { --size: min(26vw, 7rem); }
+  .pip {
+    width: 72%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--pip);
+    place-self: center;
+    visibility: hidden;
+  }
+  .pip.on { visibility: visible; }
+  .die.rolling { animation: tumble .6s cubic-bezier(.3,.7,.4,1); }
+  @keyframes tumble {
+    0%   { transform: translateY(0) rotate(0); }
+    25%  { transform: translateY(-1.4rem) rotate(200deg) scale(.9); }
+    55%  { transform: translateY(.3rem) rotate(330deg) scale(1.04); }
+    100% { transform: translateY(0) rotate(360deg); }
+  }
+
+  .total { font-size: 1.2rem; color: var(--muted); min-height: 1.5em; }
+  .total strong { color: var(--fg); font-size: 1.6rem; }
+
+  button.roll {
+    font: inherit;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #fff;
+    background: var(--accent);
+    border: 0;
+    border-radius: 999px;
+    padding: 1rem 3.2rem;
+    box-shadow: 0 .3rem 0 #b54535;
+    cursor: pointer;
+  }
+  button.roll:active { transform: translateY(.2rem); box-shadow: 0 .1rem 0 #b54535; }
+
+  .count { display: flex; align-items: center; gap: .6rem; color: var(--muted); }
+  .count button {
+    font: inherit; font-size: 1.3rem; width: 2.4rem; height: 2.4rem;
+    border-radius: 50%; border: 2px solid var(--muted); background: transparent;
+    color: var(--fg); cursor: pointer;
+  }
+  .count button:disabled { opacity: .3; cursor: default; }
+  .count output { min-width: 4.5rem; text-align: center; color: var(--fg); }
+
+  .status { font-size: .9rem; color: var(--muted); text-align: center; max-width: 22rem; min-height: 1.2em; }
+  .status.ok { color: #8fd19e; }
+</style>
+</head>
+<body>
+  <h1>Dice Roller</h1>
+
+  <div class="dice" id="dice" aria-live="polite"></div>
+  <div class="total" id="total"></div>
+
+  <button class="roll" id="roll" type="button">Roll</button>
+
+  <div class="count">
+    <button type="button" id="less" aria-label="Fewer dice">−</button>
+    <output id="countLabel">1 die</output>
+    <button type="button" id="more" aria-label="More dice">+</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+<script>
+(() => {
+  const MAX_DICE = 6;
+  // Which of the 9 grid cells (0..8, row by row) show a pip for each value.
+  const PIPS = {
+    1: [4],
+    2: [2, 6],
+    3: [2, 4, 6],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8],
+  };
+
+  const diceEl = document.getElementById('dice');
+  const totalEl = document.getElementById('total');
+  const statusEl = document.getElementById('status');
+  const countLabel = document.getElementById('countLabel');
+  const lessBtn = document.getElementById('less');
+  const moreBtn = document.getElementById('more');
+
+  let count = Number(localStorage.getItem('dice-count')) || 1;
+  let values = [];
+
+  function randomFace() {
+    const buf = new Uint32Array(1);
+    // Rejection sampling for an unbiased 1..6.
+    const limit = Math.floor(0x100000000 / 6) * 6;
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return (buf[0] % 6) + 1;
+  }
+
+  function makeDie(value) {
+    const die = document.createElement('div');
+    die.className = 'die';
+    die.setAttribute('role', 'img');
+    for (let i = 0; i < 9; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'pip';
+      die.appendChild(pip);
+    }
+    setFace(die, value);
+    return die;
+  }
+
+  function setFace(die, value) {
+    die.setAttribute('aria-label', `Die showing ${value}`);
+    die.querySelectorAll('.pip').forEach((pip, i) => {
+      pip.classList.toggle('on', PIPS[value].includes(i));
+    });
+  }
+
+  function render() {
+    diceEl.replaceChildren(...values.map(makeDie));
+    diceEl.classList.toggle('many', count > 2);
+    countLabel.textContent = count === 1 ? '1 die' : `${count} dice`;
+    lessBtn.disabled = count <= 1;
+    moreBtn.disabled = count >= MAX_DICE;
+    totalEl.innerHTML = count > 1 ? `Total: <strong>${values.reduce((a, b) => a + b, 0)}</strong>` : '';
+  }
+
+  function roll() {
+    values = Array.from({ length: count }, randomFace);
+    render();
+    diceEl.querySelectorAll('.die').forEach(d => d.classList.add('rolling'));
+    if (navigator.vibrate) navigator.vibrate(40);
+  }
+
+  function setCount(n) {
+    count = Math.max(1, Math.min(MAX_DICE, n));
+    localStorage.setItem('dice-count', count);
+    roll();
+  }
+
+  document.getElementById('roll').addEventListener('click', () => {
+    requestMotionPermission();
+    roll();
+  });
+  lessBtn.addEventListener('click', () => setCount(count - 1));
+  moreBtn.addEventListener('click', () => setCount(count + 1));
+  document.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); roll(); }
+  });
+
+  // ---- Shake detection ---------------------------------------------------
+  const SHAKE_THRESHOLD = 15;  // m/s², change in acceleration between samples
+  const COOLDOWN_MS = 900;     // one roll per shake
+  let last = null;
+  let lastShake = 0;
+  let motionSeen = false;
+  let listening = false;
+
+  function onMotion(e) {
+    const a = e.accelerationIncludingGravity || e.acceleration;
+    if (!a || a.x == null) return;
+    if (!motionSeen) {
+      motionSeen = true;
+      setStatus('Shake your phone to roll.', true);
+    }
+    if (last) {
+      const delta = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
+      const now = performance.now();
+      if (delta > SHAKE_THRESHOLD && now - lastShake > COOLDOWN_MS) {
+        lastShake = now;
+        roll();
+      }
+    }
+    last = { x: a.x, y: a.y, z: a.z };
+  }
+
+  function startListening() {
+    if (listening) return;
+    listening = true;
+    window.addEventListener('devicemotion', onMotion);
+  }
+
+  // iOS Safari needs an explicit permission request from a tap; Android Chrome does not.
+  let permissionAsked = false;
+  function requestMotionPermission() {
+    if (permissionAsked || typeof DeviceMotionEvent === 'undefined') return;
+    if (typeof DeviceMotionEvent.requestPermission !== 'function') return;
+    permissionAsked = true;
+    DeviceMotionEvent.requestPermission()
+      .then(state => { if (state === 'granted') startListening(); })
+      .catch(() => {});
+  }
+
+  function setStatus(text, ok = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('ok', ok);
+  }
+
+  if (typeof DeviceMotionEvent === 'undefined') {
+    setStatus('');
+  } else if (!window.isSecureContext) {
+    setStatus('Shake to roll only works over HTTPS.');
+  } else {
+    if (typeof DeviceMotionEvent.requestPermission !== 'function') startListening();
+    // Desktops fire no motion events, so the hint only appears on devices with a sensor.
+  }
+
+  roll();
+})();
+</script>
+</body>
+</html>
