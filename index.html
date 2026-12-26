@@ -252,7 +252,8 @@
   .players li.current { border-color: var(--accent); font-weight: 700; }
   .players li.pending { background: transparent; border-style: dashed; color: var(--muted); }
   .prompt { margin: 0; font-size: 1.35rem; font-weight: 700; text-align: center; }
-  .prompt .six { color: #8fd19e; }
+  .prompt .good { color: #8fd19e; }
+  .prompt .luck { margin: .8rem 0 0; }
   .prompt .prev { display: block; margin-bottom: .35rem; font-size: 1.05rem; font-weight: 600; color: var(--muted); }
   .name-row { display: flex; flex-direction: column; align-items: center; gap: .3rem; }
   .name-row input {
@@ -268,6 +269,76 @@
   }
   .name-row input:focus { outline: none; border-color: var(--accent); }
   .error { color: #ff9a8a; font-size: .9rem; min-height: 1.2em; }
+  /* Round 2 */
+  .timer {
+    font-size: 3.2rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .02em;
+  }
+  .timer.paused { opacity: .45; }
+  .timer.low { color: var(--accent); }
+  .prompt .gift {
+    display: block;
+    margin: .1rem 0 .4rem;
+    max-height: 2.6em;
+    overflow: hidden;
+    font-size: 1.9rem;
+    line-height: 1.2;
+    color: #8fd19e;
+    /* pops in, stays, then fades and folds away (duration = GIFT_MS in the script) */
+    animation: gift 4.5s linear forwards;
+  }
+  @keyframes gift {
+    0%   { transform: scale(.6); opacity: 0; }
+    8%   { transform: scale(1.08); opacity: 1; }
+    12%  { transform: scale(1); }
+    75%  { opacity: 1; max-height: 2.6em; margin: .1rem 0 .4rem; }
+    92%  { opacity: 0; max-height: 2.6em; margin: .1rem 0 .4rem; }
+    100% { opacity: 0; max-height: 0; margin: 0; }
+  }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+  .flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(70, 220, 120, .85), rgba(30, 160, 80, .6));
+    opacity: 0;
+    z-index: 5;
+  }
+  .flash.on { animation: flash 1.4s ease-out; }
+  @keyframes flash {
+    0%   { opacity: 0; }
+    12%  { opacity: .75; }
+    35%  { opacity: 0; }
+    50%  { opacity: .75; }
+    100% { opacity: 0; }
+  }
+  .btn.small { font-size: .95rem; padding: .45rem 1.2rem; }
+  .players.r2 { row-gap: 1.6rem; padding-top: 1.3rem; }
+  .players li { position: relative; }
+  .players .gift-icon {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    transform: translateX(-50%);
+    font-size: 1.3rem;
+    line-height: 1.2;
+    animation: pop .5s cubic-bezier(.3,1.6,.5,1);
+  }
+  .players .swaps {
+    display: inline-block;
+    margin-left: .4rem;
+    padding: 0 .45rem;
+    border-radius: 999px;
+    background: rgba(255,255,255,.14);
+    font-size: .8rem;
+    font-weight: 700;
+  }
+  .gift-info { margin: -.3rem 0 0; font-size: .9rem; color: var(--muted); text-align: center; }
+  .gift-info.ok { color: #8fd19e; }
+
   /* Settings */
   .gear {
     position: fixed;
@@ -295,9 +366,21 @@
   dialog.settings::backdrop { background: rgba(0,0,0,.55); }
   dialog.settings h2 { margin: 0 0 1rem; font-size: 1.2rem; }
   .setting { display: flex; gap: .9rem; align-items: flex-start; cursor: pointer; }
+  .setting input[type="number"] {
+    width: 5rem; height: auto; margin-top: .6rem; padding: .4rem .6rem; font: inherit; font-size: 1.1rem;
+    border-radius: .5rem; border: 2px solid var(--muted); background: #16203a; color: var(--fg);
+  }
   .setting input { width: 1.4rem; height: 1.4rem; margin: .1rem 0 0; accent-color: var(--accent); flex: none; }
   .setting b { display: block; margin-bottom: .25rem; }
   .setting small { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  .setting + .setting { margin-top: 1.2rem; padding-top: 1.1rem; border-top: 1px solid #3d4a6d; }
+  .goods { display: flex; gap: .45rem; margin-top: .6rem; flex-wrap: wrap; }
+  .goods button {
+    font: inherit; font-weight: 700; font-size: 1.1rem;
+    width: 2.6rem; height: 2.6rem; border-radius: .55rem;
+    border: 2px solid var(--muted); background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .goods button[aria-pressed="true"] { background: #2e9e5b; border-color: #2e9e5b; color: #fff; }
   dialog.settings .btn { display: block; margin: 1.3rem 0 0 auto; padding: .55rem 1.4rem; }
   .results { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.7; }
   .results span { color: var(--muted); font-size: .95rem; }
@@ -316,8 +399,31 @@
           so the next shake rolls right away.</small>
       </span>
     </label>
+    <div class="setting" role="group" aria-labelledby="goodLabel">
+      <span>
+        <b id="goodLabel">Good numbers</b>
+        <small>Rolling one of these finishes a player in round 1. At least one must be selected.</small>
+        <span class="goods" id="goodSetting"></span>
+      </span>
+    </div>
+    <label class="setting">
+      <span>
+        <b>Round 2 time</b>
+        <small>How long round 2 runs, in minutes.</small><br>
+        <input type="number" id="round2Setting" min="0.5" max="60" step="0.5" inputmode="decimal"> min
+      </span>
+    </label>
+    <label class="setting">
+      <span>
+        <b>Round 3 time</b>
+        <small>How long round 3 runs, in minutes.</small><br>
+        <input type="number" id="round3Setting" min="0.5" max="60" step="0.5" inputmode="decimal"> min
+      </span>
+    </label>
     <form method="dialog"><button class="btn">Done</button></form>
   </dialog>
+
+  <div class="flash" id="flash" aria-hidden="true"></div>
 
   <h1>Dice Roller</h1>
 
@@ -331,7 +437,9 @@
       <span id="gameRound"></span>
       <button type="button" class="link-btn" id="endGame">End game</button>
     </div>
+    <div class="timer" id="timer" hidden></div>
     <ol class="players" id="players"></ol>
+    <p class="gift-info" id="giftInfo" hidden></p>
     <p class="prompt" id="prompt" aria-live="polite"></p>
     <div class="name-row" id="nameRow" hidden>
       <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words"
@@ -392,6 +500,9 @@
   const nameInput = document.getElementById('nameInput');
   const nameError = document.getElementById('nameError');
   const resultsEl = document.getElementById('results');
+  const timerEl = document.getElementById('timer');
+  const giftInfoEl = document.getElementById('giftInfo');
+  const flashEl = document.getElementById('flash');
   const actionsEl = document.getElementById('actions');
 
   let mode = localStorage.getItem('dice-mode') === 'wheel' ? 'wheel' : 'dice';
@@ -697,15 +808,17 @@
   });
 
   // ---- Game ------------------------------------------------------------------
-  // Round 1: players take turns, one roll per turn, until everyone has rolled a six.
+  // Round 1: players take turns, one roll per turn, until everyone has rolled a "good"
+  // number (set in the settings, 6 by default).
   // In the first go-around each player enters their name before rolling. After a roll the
   // next player can enter their name right away; when the phone is back with the first
   // player, they tap "I'm <first player> again", which closes the list. From then on,
-  // players who already have a six are skipped.
+  // players who are already done are skipped.
   //
   // game = {
   //   round: 1, goAround: 1, setupDone: false,
-  //   players: [{ name, six: false, sixAt: null /* go-around of their six */, rolls: 0 }],
+  //   players: [{ name, done: false, doneAt: null /* go-around of their good roll */,
+  //                doneValue: null /* the good number they rolled */, rolls: 0 }],
   //   turn: index of the current player,
   //   phase: 'name' (new player enters name) | 'ready' (waiting for roll)
   //        | 'rolled' (result shown, pass the phone on) | 'done' (round finished),
@@ -715,13 +828,46 @@
   // }
   const GAME_KEY = 'dice-game';
   const HANDOVER_KEY = 'dice-handover';
+  const GOOD_KEY = 'dice-good';
+  // Length of the timed rounds in minutes, e.g. { 2: 5, 3: 5 }.
+  const roundKey = round => `dice-round${round}-min`;
+  const roundMinutes = { 2: Number(localStorage.getItem(roundKey(2))) || 5,
+                         3: Number(localStorage.getItem(roundKey(3))) || 5 };
+  let good = loadGood();   // the "good" numbers, sorted, e.g. [6]
+
+  function loadGood() {
+    try {
+      const g = JSON.parse(localStorage.getItem(GOOD_KEY));
+      const valid = Array.isArray(g) ? [...new Set(g)].filter(n => n >= 1 && n <= 6).sort() : [];
+      return valid.length ? valid : [6];
+    } catch {
+      return [6];
+    }
+  }
+  const onlySix = () => good.length === 1 && good[0] === 6;
+  // "a six", "a 5 or 6", "a 1, 3 or 6"
+  function goodPhrase() {
+    if (onlySix()) return 'a six';
+    return 'a ' + (good.length === 1 ? good[0] : `${good.slice(0, -1).join(', ')} or ${good.at(-1)}`);
+  }
+  function goodMark(value) {
+    return good.includes(value) ? el('span', { class: 'good' }, onlySix() ? ' — a six!' : ' — a good number!') : '';
+  }
   let handover = localStorage.getItem(HANDOVER_KEY) !== 'off';   // on by default
   let pendingName = '';
 
   function loadGame() {
     try {
       const g = JSON.parse(localStorage.getItem(GAME_KEY));
-      return g && Array.isArray(g.players) && g.phase ? g : null;
+      if (!(g && Array.isArray(g.players) && g.phase)) return null;
+      for (const p of g.players) {   // games saved before "good numbers" existed
+        if (p.done == null) {
+          p.done = !!p.six;
+          p.doneAt = p.sixAt ?? null;
+          p.doneValue = p.six ? 6 : null;
+        }
+      }
+      return g;
     } catch {
       return null;
     }
@@ -742,7 +888,7 @@
 
   function canRoll() {
     if (!game) return true;
-    if (game.phase === 'ready') return true;
+    if (game.phase === 'ready') return game.round === 1 || timerRunning() || game.clock.expired;
     if (game.phase === 'name') return !nameProblem();
     return false;
   }
@@ -770,15 +916,17 @@
   }
 
   function gameRolled(value) {
+    if (game.round >= 2) return timedRolled(value);
     if (game.phase === 'name') {
-      game.players.push({ name: pendingName, six: false, sixAt: null, rolls: 0 });
+      game.players.push({ name: pendingName, done: false, doneAt: null, doneValue: null, rolls: 0 });
       game.turn = game.players.length - 1;
     }
     const player = game.players[game.turn];
     player.rolls++;
-    if (value === 6) {
-      player.six = true;
-      player.sixAt = game.goAround;
+    if (good.includes(value)) {
+      player.done = true;
+      player.doneAt = game.goAround;
+      player.doneValue = value;
     }
     game.last = value;
     if (!game.setupDone) {
@@ -802,14 +950,14 @@
     renderGame();
   }
 
-  // Index of the next player without a six after `from`, and whether that wraps around.
+  // Index of the next player who isn't done after `from`, and whether that wraps around.
   function nextPlayer(from) {
     const ps = game.players;
     for (let step = 1; step <= ps.length; step++) {
       const i = (from + step) % ps.length;
-      if (!ps[i].six) return { index: i, wraps: from + step >= ps.length };
+      if (game.round >= 2 || !ps[i].done) return { index: i, wraps: from + step >= ps.length };
     }
-    return null;   // everyone has a six
+    return null;   // everyone is done
   }
 
   function closePlayerList() {
@@ -836,6 +984,164 @@
     beginTurn();
   }
 
+  // ---- Rounds 2 and 3 (timed) ------------------------------------------------
+  // Both rounds run on a timer (length in the settings). The phone goes around in the same order,
+  // with every player (nobody is skipped), starting with the player after the one who rolled last
+  // in the previous round. A roll already under way when the time is up still counts.
+  //
+  // Round 2: whenever a good number comes up, everybody passes the gifts around (one player on, in
+  // the same circle). The round only ends once every player has had every gift, their own
+  // included, i.e. after at least N passes for N players, and the gifts are not back where they
+  // started (a multiple of N passes). Otherwise overtime runs until the next good number that
+  // fulfils this; with N players that's at least N + 1 passes.
+  //
+  // Round 3: whenever a good number comes up, that player may swap their gift with anyone. The app
+  // only counts the swaps per player ("luck"). The game ends when the time is up.
+  //
+  // game.clock = { duration, remaining /* ms, while the timer isn't running */,
+  //                endsAt /* Date.now() ms while running, else null */, started,
+  //                hits /* good numbers this round */, expired /* time is up (round 2: overtime) */,
+  //                endedOnHit /* the round ended on a good number */ }
+  function timerRunning() {
+    return !!(game && game.clock && game.clock.endsAt);
+  }
+  function timeLeft() {
+    const t = game.clock;
+    return t.endsAt ? Math.max(0, t.endsAt - Date.now()) : t.remaining;
+  }
+  function formatTime(ms) {
+    const sec = Math.ceil(ms / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+
+  // Round 2: may it end (once the time is up)?
+  function giftsDone() {
+    const n = game.players.length, h = game.clock.hits;
+    return h > n && h % n !== 0;
+  }
+  const minPasses = () => game.players.length + 1;
+  const canEnd = () => game.round === 3 || giftsDone();
+
+  function startTimedRound(round) {
+    game.round = round;
+    game.turn = (game.turn + 1) % game.players.length;   // after the last one of the previous round
+    game.phase = 'ready';
+    game.prev = null;
+    game.last = null;
+    game.lastHit = false;
+    const ms = Math.round(roundMinutes[round] * 60000);
+    game.clock = { duration: ms, remaining: ms, endsAt: null, started: false, hits: 0, expired: false };
+    if (round === 3) game.players.forEach(p => { p.swaps = 0; });
+    saveGame();
+    showIdle();
+    beginTurn();
+  }
+
+  function startTimer() {
+    const t = game.clock;
+    t.started = true;
+    t.endsAt = Date.now() + t.remaining;
+    saveGame();
+    renderGame();
+  }
+
+  function pauseTimer() {
+    const t = game.clock;
+    t.remaining = timeLeft();
+    t.endsAt = null;
+    saveGame();
+    renderGame();
+  }
+
+  function finishTimedRound() {
+    game.phase = 'over';
+    game.clock.endsAt = null;
+    game.clock.remaining = 0;
+    saveGame();
+    if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+    renderGame();
+  }
+
+  function flashGood() {
+    flashEl.classList.remove('on');
+    void flashEl.offsetWidth;
+    flashEl.classList.add('on');
+    if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 250]);
+  }
+
+  function timedRolled(value) {
+    game.last = value;
+    game.lastHit = good.includes(value);
+    game.lastRoller = game.turn;
+    if (game.lastHit) {
+      game.lastHitAt = Date.now();
+      game.clock.hits++;
+      if (game.round === 3) game.players[game.turn].swaps = (game.players[game.turn].swaps || 0) + 1;
+      flashGood();
+    }
+    if (game.clock.expired && canEnd()) {
+      game.clock.endedOnHit = game.lastHit;
+      return finishTimedRound();
+    }
+    if (!handover) return passOn(true);
+    game.phase = 'rolled';
+    saveGame();
+    renderGame();
+  }
+
+  function renderTimer() {
+    const show = !!(game && game.round >= 2);
+    timerEl.hidden = !show;
+    if (!show) return;
+    const left = timeLeft();
+    const overtime = game.clock.expired && game.phase !== 'over';
+    timerEl.textContent = overtime ? 'Overtime' : formatTime(left);
+    timerEl.classList.toggle('paused', !timerRunning() && !overtime && game.phase !== 'over');
+    timerEl.classList.toggle('low', overtime || (left > 0 && left <= 10000));
+  }
+
+  function timerButtons() {
+    if (game.clock.expired) return [];   // overtime: no timer any more
+    if (timerRunning()) {
+      return [el('button', { type: 'button', class: 'btn small', onclick: pauseTimer }, 'Pause timer')];
+    }
+    return [el('button', { type: 'button', class: 'btn primary', onclick: startTimer },
+      game.clock.started ? 'Resume timer' : `Start timer (${formatTime(game.clock.remaining)})`)];
+  }
+
+  // Shown after a good number; fades away after HIT_MS (or with the next roll). A redraw keeps
+  // the animation where it was instead of starting it again.
+  const HIT_MS = 4500;
+  function hitBanner() {
+    const age = Date.now() - (game.lastHitAt || 0);
+    if (age >= HIT_MS) return '';
+    const roller = game.players[game.lastRoller]?.name ?? 'You';
+    const text = game.round === 3 ? `${roller} may swap their gift with anyone!` : 'Pass the gifts around!';
+    const banner = el('span', { class: 'gift' }, text);
+    banner.style.animationDelay = `${-age}ms`;
+    return banner;
+  }
+
+  setInterval(() => {
+    if (!game || game.round < 2 || game.phase === 'over') return;
+    renderTimer();
+    if (timerRunning() && timeLeft() <= 0) {
+      game.clock.endsAt = null;
+      game.clock.remaining = 0;
+      game.clock.expired = true;
+      // A roll under way still counts: the round is decided when it lands.
+      if (!spinning && canEnd()) {
+        finishTimedRound();
+      } else {
+        saveGame();
+        if (!spinning) {   // round 2: overtime
+          if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+          renderGame();
+        }
+      }
+    }
+  }, 250);
+
   function el(tag, attrs = {}, text) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -859,20 +1165,35 @@
     const phase = game.phase;
     const current = ps[game.turn];
 
-    roundEl.textContent = phase === 'done'
-      ? `Round ${game.round} · finished`
-      : `Round ${game.round} · Go-around ${game.goAround}`;
+    const r2 = game.round === 2, r3 = game.round === 3, timed = game.round >= 2;
+    roundEl.textContent = phase === 'done' || phase === 'over' ? `Round ${game.round} · finished`
+      : r2 ? 'Round 2 · Pass the gifts'
+      : r3 ? 'Round 3 · Swap gifts'
+      : `Round 1 · Go-around ${game.goAround}`;
+    renderTimer();
 
-    // Player list: green = has a six, outlined = whose turn it is.
+    // Player list: green = done in round 1 (rolled a good number), outlined = whose turn it is.
     const chips = ps.map((p, i) => el('li', {
-      class: [p.six && 'done', i === game.turn && phase !== 'done' && 'current'].filter(Boolean).join(' '),
+      class: [!timed && p.done && 'done', i === game.turn && phase !== 'done' && phase !== 'over' && 'current']
+        .filter(Boolean).join(' '),
     }, p.name));
+    if (r3) chips.forEach((chip, i) => chip.append(el('span', { class: 'swaps', title: 'Swaps' }, `\u21C4 ${ps[i].swaps || 0}`)));
+    // Round 2: the gift that started with player 1 moves one player on with every good number.
+    playersEl.classList.toggle('r2', r2);
+    giftInfoEl.hidden = !r2;
+    if (r2) {
+      const h = game.clock.hits;
+      chips[h % ps.length].append(el('span', { class: 'gift-icon', 'aria-label': "Player 1's gift" }, '\u{1F381}'));
+      const ok = h >= minPasses();
+      giftInfoEl.textContent = ok ? `Gifts passed: ${h} \u2713` : `Gifts passed: ${h} (at least ${minPasses()} needed)`;
+      giftInfoEl.classList.toggle('ok', ok);
+    }
     if (phase === 'name') chips.push(el('li', { class: 'pending current' }, `Player ${ps.length + 1}`));
     playersEl.replaceChildren(...chips);
 
     nameRow.hidden = phase !== 'name';
-    resultsEl.hidden = phase !== 'done';
-    rollBtn.hidden = phase === 'rolled' || phase === 'done';
+    resultsEl.hidden = !(phase === 'done' || (r3 && phase === 'over'));
+    rollBtn.hidden = phase === 'rolled' || phase === 'done' || phase === 'over';
     actionsEl.replaceChildren();
 
     if (phase === 'name') {
@@ -882,15 +1203,15 @@
       } else {
         if (game.prev != null && ps[game.prev]) {
           const prev = el('span', { class: 'prev' }, `${ps[game.prev].name} rolled a ${game.last}`);
-          if (game.last === 6) prev.append(el('span', { class: 'six' }, ' — a six!'));
+          prev.append(goodMark(game.last));
           promptEl.append(prev);
         }
         promptEl.append(`Player ${ps.length + 1}: enter your name, then roll`);
         if (ps.length >= 2) {
-          // The phone comes back to the first player without a six (players with one are skipped).
-          const first = ps.find(p => !p.six);
+          // The phone comes back to the first player who isn't done (the others are skipped).
+          const first = ps.find(p => !p.done);
           actionsEl.append(el('button', { type: 'button', class: 'btn', onclick: closePlayerList },
-            first ? `I'm ${first.name} again` : 'Everybody has rolled a six already'));
+            first ? `I'm ${first.name} again` : `Everybody has rolled ${goodPhrase()} already`));
         }
       }
       const problem = nameProblem();
@@ -898,42 +1219,94 @@
       nameInput.disabled = spinning;
     } else if (phase === 'ready') {
       promptEl.replaceChildren();
-      if (game.prev != null && ps[game.prev]) {
+      if (!spinning && game.prev != null && ps[game.prev]) {
         const prev = el('span', { class: 'prev' }, `${ps[game.prev].name} rolled a ${game.last}`);
-        if (game.last === 6) prev.append(el('span', { class: 'six' }, ' — a six!'));
+        if (!timed) prev.append(goodMark(game.last));
         promptEl.append(prev);
+        if (timed && game.lastHit) promptEl.append(hitBanner());
+      } else if (timed && !game.clock.started) {
+        promptEl.append(el('span', { class: 'prev' }, r2
+          ? `Round 2: whenever ${goodPhrase()} comes up, everybody passes the gifts around.`
+          : `Round 3: whenever ${goodPhrase()} comes up, that player may swap their gift with anyone.`));
       }
-      promptEl.append(`${current.name}'s turn`);
+      promptEl.append(spinning ? `${current.name} rolls…` : `${current.name}'s turn`);
+      if (timed) {
+        if (game.clock.expired) {
+          promptEl.append(el('span', { class: 'prev' }, giftsDone()
+            ? 'Overtime!'
+            : `Overtime! Keep rolling until the gifts have been passed at least ${minPasses()} times.`));
+        } else if (game.clock.started && !timerRunning()) {
+          promptEl.append(el('span', { class: 'prev' }, 'Timer paused'));
+        }
+        actionsEl.append(...timerButtons());
+      }
     } else if (phase === 'rolled') {
       promptEl.replaceChildren(`${current.name} rolled a ${game.last}`);
-      if (game.last === 6) promptEl.append(el('span', { class: 'six' }, ' — a six!'));
+      if (!timed) promptEl.append(goodMark(game.last));
+      else if (game.lastHit) promptEl.append(hitBanner());
 
       const next = nextPlayer(game.turn);
       const label = !next ? 'Show results'
-        : next.index === game.turn ? `${current.name}, roll again`   // the only one left without a six
+        : next.index === game.turn ? `${current.name}, roll again`   // the only one left who isn't done
         : `Pass the phone to ${ps[next.index].name}`;
       actionsEl.append(el('button', { type: 'button', class: 'btn primary', onclick: passOn }, label));
+      if (timed) actionsEl.append(...timerButtons());
     } else if (phase === 'done') {
       promptEl.textContent = `Round ${game.round} complete!`;
-      // Order in which the players got their six (same go-around: order of play).
-      const order = ps.map((p, i) => ({ ...p, i })).sort((a, b) => a.sixAt - b.sixAt || a.i - b.i);
+      // Order in which the players got done (same go-around: order of play).
+      const order = ps.map((p, i) => ({ ...p, i })).sort((a, b) => a.doneAt - b.doneAt || a.i - b.i);
       resultsEl.replaceChildren(...order.map(p => {
         const li = el('li', {}, p.name + ' ');
-        li.append(el('span', {}, `six on roll ${p.rolls}`));
+        li.append(el('span', {}, `${p.doneValue} on roll ${p.rolls}`));
         return li;
       }));
       actionsEl.append(
-        el('button', { type: 'button', class: 'btn primary', disabled: true }, 'Round 2 — coming soon'),
+        el('button', { type: 'button', class: 'btn primary', onclick: () => startTimedRound(2) },
+          `Start round 2 (${formatTime(roundMinutes[2] * 60000)})`),
         el('button', { type: 'button', class: 'btn', onclick: startGame }, 'New game'),
         el('button', { type: 'button', class: 'btn', onclick: endGame }, 'Back to free rolling'),
       );
+    } else if (phase === 'over') {
+      const hits = game.clock.hits;
+      promptEl.replaceChildren();
+      if (game.clock.endedOnHit) {   // the round ended on a good number: that still happens
+        promptEl.append(el('span', { class: 'prev' }, `${current.name} rolled a ${game.last}`), hitBanner());
+      }
+      if (r2) {
+        promptEl.append(
+          el('span', { class: 'prev' }, `Gifts passed ${hits} time${hits === 1 ? '' : 's'}.`),
+          'Round 2 is over.');
+        actionsEl.append(
+          el('button', { type: 'button', class: 'btn primary', onclick: () => startTimedRound(3) },
+            `Start round 3 (${formatTime(roundMinutes[3] * 60000)})`),
+          el('button', { type: 'button', class: 'btn', onclick: startGame }, 'New game'),
+          el('button', { type: 'button', class: 'btn', onclick: endGame }, 'Back to free rolling'),
+        );
+      } else {
+        promptEl.append(
+          el('span', { class: 'prev' }, `${hits} swap${hits === 1 ? '' : 's'} in round 3.`),
+          'Game over! Enjoy your gifts.',
+          el('span', { class: 'prev luck' }, 'Luck: who got to swap most often'));
+        // Luck: who was allowed to swap most often (ties: order of play).
+        const luck = ps.map((p, i) => ({ ...p, i })).sort((a, b) => (b.swaps || 0) - (a.swaps || 0) || a.i - b.i);
+        resultsEl.replaceChildren(...luck.map(p => {
+          const n = p.swaps || 0;
+          const li = el('li', {}, p.name + ' ');
+          li.append(el('span', {}, `${n} swap${n === 1 ? '' : 's'}`));
+          return li;
+        }));
+        actionsEl.append(
+          el('button', { type: 'button', class: 'btn primary', onclick: startGame }, 'New game'),
+          el('button', { type: 'button', class: 'btn', onclick: endGame }, 'Back to free rolling'),
+        );
+      }
     }
     updateRollBtn();
   }
 
   document.getElementById('newGame').addEventListener('click', startGame);
   document.getElementById('endGame').addEventListener('click', () => {
-    if (game.phase === 'done' || confirm('End this game? Its progress will be lost.')) endGame();
+    if ((game.round === 3 && game.phase === 'over') || confirm('End this game? Its progress will be lost.')) endGame();
   });
   nameInput.addEventListener('input', renderGame);
 
@@ -943,6 +1316,36 @@
     handoverBox.checked = handover;
     settingsDlg.showModal();
   });
+  const goodEl = document.getElementById('goodSetting');
+  function renderGoodSetting() {
+    goodEl.replaceChildren(...[1, 2, 3, 4, 5, 6].map(n => el('button', {
+      type: 'button',
+      'aria-pressed': String(good.includes(n)),
+      'aria-label': `${n} is a good number`,
+      onclick: () => {
+        const next = good.includes(n) ? good.filter(g => g !== n) : [...good, n].sort();
+        if (!next.length) return;   // keep at least one
+        good = next;
+        localStorage.setItem(GOOD_KEY, JSON.stringify(good));
+        renderGoodSetting();
+        renderGame();
+      },
+    }, String(n))));
+  }
+  renderGoodSetting();
+
+  for (const round of [2, 3]) {
+    const box = document.getElementById(`round${round}Setting`);
+    box.value = roundMinutes[round];
+    box.addEventListener('change', () => {
+      const v = Math.min(60, Math.max(0.5, Math.round((Number(box.value) || 5) * 2) / 2));
+      roundMinutes[round] = v;
+      box.value = v;
+      localStorage.setItem(roundKey(round), v);
+      renderGame();
+    });
+  }
+
   handoverBox.addEventListener('change', () => {
     handover = handoverBox.checked;
     localStorage.setItem(HANDOVER_KEY, handover ? 'on' : 'off');

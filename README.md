@@ -13,11 +13,26 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
     When the phone is back with the first player, they tap "I'm <first player> again". From then on
     players who already have a six are skipped (shown green in the player list). At the end the
     app lists the order in which players got their six.
+  - **Round 2** (timer, length in the settings, default 5 min): the phone goes around in the same
+    order, now with every player, starting with the player after the one who finished round 1
+    last. Whenever a good number comes up, the screen flashes green and shows "Pass the gifts
+    around!" for a few seconds. Rolling only works while the timer runs (Start/Pause/Resume); a roll under way when
+    time runs out still counts.
+  - A 🎁 above the player list tracks player 1's gift: it starts at player 1 and moves one player on
+    with every pass. The round only ends once every player has had every gift (their own included)
+    and the gifts aren't back where they started: with N players at least N + 1 passes, and never
+    on a multiple of N. If that isn't reached when time is up, **overtime** runs until it is.
+  - **Round 3** (timer, length in the settings, default 5 min): continues the turn order with the
+    player after the one who rolled last in round 2. On a good number the screen flashes green and
+    shows "X may swap their gift with anyone!". Each player's swaps are counted (badge in the player
+    list); when time is up, the game ends with a luck ranking. No overtime.
   - The game is saved in the browser (`localStorage`), so a reload doesn't lose it.
   - **Settings (⚙, top right) → "Hand-over step between players"** (on by default):
     - on: after each roll, tap "Pass the phone to …"; a shake then only rolls once the new player
       has held the phone still for about a second, so the handover doesn't roll by accident;
     - off: the next player's turn starts as soon as the die lands, and the next shake rolls.
+  - **Settings → "Good numbers"** (default: 6 only): the numbers that finish a player in round 1.
+    Texts adapt ("Everybody has rolled a 5 or 6 already"); results show each player's number.
   - One long shake rolls only once: shaking must pause for about a second before it counts again.
 - **Shake to roll:** on phones with a motion sensor, shaking the device rolls the dice
   (Chrome on Android works without a permission prompt; on iPhone the first tap on
