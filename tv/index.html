@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Würfeln – TV</title>
+<!-- Google Cast receiver (CAF). This page runs on the Chromecast as our own registered Cast app. -->
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #1f2a44;
+    color: #f4f1ea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+  }
+  header { display: flex; justify-content: space-between; padding: 4vh 5vw 0; font-size: 3.4vh; color: #a9b3c9; }
+  #status { font-weight: 700; color: #f4f1ea; }
+  #status.ok { color: #8fd19e; }
+  main { display: grid; place-items: center; }
+  #value { font-size: 42vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  #value.pop { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
+  @keyframes pop { from { transform: scale(.5); opacity: 0; } }
+  footer { padding: 0 5vw 4vh; font-size: 2.2vh; color: #a9b3c9; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <header>
+    <span id="status">Startet …</span>
+    <span id="clock"></span>
+  </header>
+  <main><div id="value">🎲</div></main>
+  <footer id="info"></footer>
+
+<script>
+(() => {
+  const NS = 'urn:x-cast:dice-roller';   // our message channel; the phone uses the same name
+  const $ = id => document.getElementById(id);
+  // A running clock shows that the TV page is alive and renders smoothly.
+  setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 250);
+  $('info').textContent = `Bildschirm ${innerWidth}×${innerHeight} · ${navigator.userAgent}`;
+
+  const setStatus = (text, ok) => { $('status').textContent = text; $('status').className = ok ? 'ok' : ''; };
+  const showValue = v => {
+    const el = $('value');
+    el.textContent = v;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  };
+
+  if (!/CrKey/.test(navigator.userAgent) || !window.cast || !cast.framework) {
+    setStatus('Diese Seite läuft auf dem Chromecast (als Cast-App).');
+    return;
+  }
+
+  const context = cast.framework.CastReceiverContext.getInstance();
+  const senders = () => context.getSenders().length;
+
+  context.addCustomMessageListener(NS, e => {
+    const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+    if (msg.type === 'ping') context.sendCustomMessage(NS, e.senderId, { type: 'pong', id: msg.id });
+    if (msg.type === 'roll') showValue(msg.value);
+    if (msg.type === 'hello') {
+      showValue('👋');
+      context.sendCustomMessage(NS, e.senderId, { type: 'info', text: $('info').textContent });
+    }
+  });
+  context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED,
+    () => setStatus(`Verbunden (${senders()})`, true));
+  context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,
+    () => setStatus(senders() ? `Verbunden (${senders()})` : 'Handy getrennt', senders() > 0));
+
+  context.start({
+    customNamespaces: { [NS]: cast.framework.system.MessageType.JSON },
+    disableIdleTimeout: true,     // no media plays, so don't let the Chromecast close the app
+    skipPlayersLoad: true,        // we don't play video or audio
+  });
+  setStatus('Warte auf das Handy …');
+})();
+</script>
+</body>
+</html>
