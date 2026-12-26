@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV-Test 3 (eigene Cast-App)</title>
+<style>
+  body {
+    margin: 0;
+    padding: 1rem;
+    background: #1f2a44;
+    color: #f4f1ea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 .8rem; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: .25rem .8rem; font-size: .95rem; margin-bottom: 1rem; }
+  .facts dt { color: #a9b3c9; }
+  .facts dd { margin: 0; font-weight: 700; }
+  .yes { color: #8fd19e; }
+  .no { color: #ff9a8a; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  button {
+    font: inherit;
+    font-weight: 700;
+    padding: .7rem 1.1rem;
+    border-radius: 999px;
+    border: 2px solid #a9b3c9;
+    background: transparent;
+    color: #f4f1ea;
+  }
+  button.primary { background: #e8604c; border-color: #e8604c; color: #fff; }
+  button:disabled { opacity: .4; }
+  #log {
+    background: #121a2e;
+    border-radius: .6rem;
+    padding: .7rem;
+    font: .8rem/1.45 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 50vh;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+  <h1>TV-Test 3: eigene Cast-App „dice-roller“</h1>
+
+  <dl class="facts">
+    <dt>Cast-Bibliothek</dt><dd id="sdk">lädt …</dd>
+    <dt>Cast-Status</dt><dd id="castState">–</dd>
+    <dt>Antwortzeit</dt><dd id="rtt">–</dd>
+  </dl>
+
+  <div class="buttons">
+    <button class="primary" id="start" disabled>Auf TV zeigen</button>
+    <button id="roll" disabled>Test-Wurf senden</button>
+    <button id="ping" disabled>Antwortzeit messen</button>
+    <button id="stop" disabled>Beenden</button>
+  </div>
+
+  <div id="log"></div>
+
+<script>
+const APP_ID = '802C06C3';                 // our registered Custom Receiver (tv/)
+const NS = 'urn:x-cast:dice-roller';       // must match tv/index.html
+const $ = id => document.getElementById(id);
+const log = (...parts) => {
+  const time = new Date().toLocaleTimeString();
+  $('log').textContent = `${time}  ${parts.join(' ')}\n` + $('log').textContent;
+};
+const errText = e => (e && (e.code || e.description || e.message)) || String(e);
+log('Browser:', navigator.userAgent);
+const sdkTimeout = setTimeout(() => {
+  if ($('sdk').textContent === 'lädt …') { $('sdk').textContent = 'nicht geladen'; $('sdk').className = 'no'; }
+}, 8000);
+
+window.__onGCastApiAvailable = available => {
+  clearTimeout(sdkTimeout);
+  $('sdk').textContent = available ? 'bereit' : 'nicht verfügbar';
+  $('sdk').className = available ? 'yes' : 'no';
+  log('Cast-Bibliothek:', available ? 'verfügbar' : 'nicht verfügbar in diesem Browser');
+  if (available) setUp();
+};
+
+let session = null;
+const pings = new Map();
+
+function setUp() {
+  const ctx = cast.framework.CastContext.getInstance();
+  ctx.setOptions({
+    receiverApplicationId: APP_ID,
+    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+  });
+  const showState = s => {
+    const names = {
+      NO_DEVICES_AVAILABLE: 'kein Gerät gefunden',
+      NOT_CONNECTED: 'Gerät gefunden, nicht verbunden',
+      CONNECTING: 'verbindet …',
+      CONNECTED: 'verbunden',
+    };
+    $('castState').textContent = names[s] || s;
+    $('castState').className = s === 'NO_DEVICES_AVAILABLE' ? 'no' : (s === 'CONNECTED' ? 'yes' : '');
+    $('start').disabled = s === 'CONNECTED' || s === 'CONNECTING';
+  };
+  showState(ctx.getCastState());
+  ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, e => {
+    log('Cast-Status:', e.castState);
+    showState(e.castState);
+  });
+  ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, e => {
+    log('Sitzung:', e.sessionState, e.errorCode || '');
+    if (e.sessionState === 'SESSION_STARTED' || e.sessionState === 'SESSION_RESUMED') attach(ctx.getCurrentSession());
+    if (e.sessionState === 'SESSION_ENDED') detach();
+  });
+  $('start').onclick = () => {
+    log('Starte … (Geräteauswahl sollte erscheinen)');
+    ctx.requestSession()
+      .then(() => log('requestSession() erfolgreich'))
+      .catch(e => log('requestSession() fehlgeschlagen:', errText(e)));
+  };
+  $('stop').onclick = () => ctx.endCurrentSession(true);
+}
+
+function attach(s) {
+  session = s;
+  log('Verbunden mit', s.getCastDevice().friendlyName);
+  $('roll').disabled = $('ping').disabled = $('stop').disabled = false;
+  s.addMessageListener(NS, (ns, text) => {
+    let msg;
+    try { msg = JSON.parse(text); } catch { log('TV sagt:', text); return; }
+    if (msg.type === 'pong' && pings.has(msg.id)) {
+      const ms = Math.round(performance.now() - pings.get(msg.id));
+      pings.delete(msg.id);
+      $('rtt').textContent = `${ms} ms`;
+      log('Antwortzeit (hin und zurück):', ms, 'ms');
+    } else if (msg.type === 'info') {
+      log('TV meldet:', msg.text);
+    } else {
+      log('TV sagt:', text);
+    }
+  });
+  send({ type: 'hello' });
+}
+function detach() {
+  session = null;
+  $('roll').disabled = $('ping').disabled = $('stop').disabled = true;
+}
+function send(obj) {
+  if (!session) return log('Nicht verbunden.');
+  session.sendMessage(NS, obj).catch(e => log('Senden fehlgeschlagen:', errText(e)));
+}
+
+$('roll').onclick = () => {
+  const value = 1 + Math.floor(Math.random() * 6);
+  log('Sende Wurf:', value);
+  send({ type: 'roll', value });
+};
+$('ping').onclick = () => {
+  const id = Math.random().toString(36).slice(2);
+  pings.set(id, performance.now());
+  send({ type: 'ping', id });
+};
+</script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</body>
+</html>
