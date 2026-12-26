@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV-Test (Presentation API)</title>
+<style>
+  body {
+    margin: 0;
+    padding: 1rem;
+    background: #1f2a44;
+    color: #f4f1ea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 .8rem; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: .25rem .8rem; font-size: .95rem; margin-bottom: 1rem; }
+  .facts dt { color: #a9b3c9; }
+  .facts dd { margin: 0; font-weight: 700; }
+  .yes { color: #8fd19e; }
+  .no { color: #ff9a8a; }
+  .buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  button {
+    font: inherit;
+    font-weight: 700;
+    padding: .7rem 1.1rem;
+    border-radius: 999px;
+    border: 2px solid #a9b3c9;
+    background: transparent;
+    color: #f4f1ea;
+  }
+  button.primary { background: #e8604c; border-color: #e8604c; color: #fff; }
+  button:disabled { opacity: .4; }
+  #log {
+    background: #121a2e;
+    border-radius: .6rem;
+    padding: .7rem;
+    font: .8rem/1.45 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 50vh;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+  <h1>TV-Test: Seite auf dem Fernseher anzeigen</h1>
+
+  <dl class="facts">
+    <dt>Sichere Verbindung</dt><dd id="secure"></dd>
+    <dt>Presentation API</dt><dd id="api"></dd>
+    <dt>Passender TV gefunden</dt><dd id="avail">…</dd>
+    <dt>Verbindung</dt><dd id="state">keine</dd>
+    <dt>Antwortzeit</dt><dd id="rtt">–</dd>
+  </dl>
+
+  <div class="buttons">
+    <button class="primary" id="start">Auf TV zeigen</button>
+    <button id="reconnect" hidden>Wieder verbinden</button>
+    <button id="roll" disabled>Test-Wurf senden</button>
+    <button id="ping" disabled>Antwortzeit messen</button>
+    <button id="stop" disabled>Beenden</button>
+  </div>
+
+  <div id="log"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const log = (...parts) => {
+    const time = new Date().toLocaleTimeString();
+    $('log').textContent = `${time}  ${parts.join(' ')}\n` + $('log').textContent;
+  };
+  const yesNo = (el, ok, yes = 'ja', no = 'nein') => {
+    el.textContent = ok ? yes : no;
+    el.className = ok ? 'yes' : 'no';
+  };
+  const errText = e => `${e && e.name || 'Fehler'}: ${e && e.message || e}`;
+
+  yesNo($('secure'), window.isSecureContext);
+  const hasApi = 'PresentationRequest' in window;
+  yesNo($('api'), hasApi, 'vorhanden', 'fehlt');
+  log('Browser:', navigator.userAgent);
+
+  if (!hasApi) {
+    $('avail').textContent = '–';
+    $('start').disabled = true;
+    log('Dieser Browser kennt die Presentation API nicht.');
+    return;
+  }
+
+  const receiverUrl = new URL('receiver.html', location.href).href;
+  const request = new PresentationRequest([receiverUrl]);
+  navigator.presentation.defaultRequest = request;   // also used by Chrome's own "Cast…" menu
+  log('Empfänger-Seite:', receiverUrl);
+
+  request.getAvailability()
+    .then(av => {
+      const show = () => {
+        yesNo($('avail'), av.value);
+        log('Verfügbarkeit:', av.value ? 'ein passendes Gerät ist da' : 'kein passendes Gerät');
+      };
+      show();
+      av.onchange = show;
+    })
+    .catch(e => {
+      $('avail').textContent = 'unbekannt';
+      log('getAvailability():', errText(e), '(Gerätesuche läuft evtl. nur beim Antippen von „Auf TV zeigen“)');
+    });
+
+  let conn = null;
+  const pings = new Map();
+
+  function setConnected(c) {
+    conn = c;
+    localStorage.setItem('tv-test-id', c.id);
+    $('state').textContent = c.state;
+    const update = () => {
+      $('state').textContent = c.state;
+      const on = c.state === 'connected';
+      $('roll').disabled = $('ping').disabled = $('stop').disabled = !on;
+    };
+    update();
+    c.onconnect = () => { log('Verbunden. ID', c.id); update(); send({ type: 'hello' }); };
+    c.onclose = e => { log('Verbindung geschlossen:', e.reason, e.message || ''); update(); };
+    c.onterminate = () => { log('Präsentation beendet.'); update(); };
+    c.onmessage = e => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { log('TV sagt:', e.data); return; }
+      if (msg.type === 'pong' && pings.has(msg.id)) {
+        const ms = Math.round(performance.now() - pings.get(msg.id));
+        pings.delete(msg.id);
+        $('rtt').textContent = `${ms} ms`;
+        log('Antwortzeit (hin und zurück):', ms, 'ms');
+      } else if (msg.type === 'info') {
+        log('TV meldet:', msg.text);
+      } else {
+        log('TV sagt:', e.data);
+      }
+    };
+  }
+
+  function send(obj) {
+    if (!conn || conn.state !== 'connected') return log('Nicht verbunden.');
+    try { conn.send(JSON.stringify(obj)); } catch (e) { log('Senden fehlgeschlagen:', errText(e)); }
+  }
+
+  $('start').onclick = () => {
+    log('Starte … (Geräteauswahl sollte erscheinen)');
+    request.start()
+      .then(c => { log('start() erfolgreich, Status:', c.state); setConnected(c); })
+      .catch(e => log('start() fehlgeschlagen:', errText(e)));
+  };
+
+  const savedId = localStorage.getItem('tv-test-id');
+  if (savedId) {
+    $('reconnect').hidden = false;
+    $('reconnect').onclick = () => {
+      request.reconnect(savedId)
+        .then(c => { log('reconnect() erfolgreich, Status:', c.state); setConnected(c); })
+        .catch(e => log('reconnect() fehlgeschlagen:', errText(e)));
+    };
+  }
+
+  $('roll').onclick = () => {
+    const value = 1 + Math.floor(Math.random() * 6);
+    log('Sende Wurf:', value);
+    send({ type: 'roll', value });
+  };
+  $('ping').onclick = () => {
+    const id = Math.random().toString(36).slice(2);
+    pings.set(id, performance.now());
+    send({ type: 'ping', id });
+  };
+  $('stop').onclick = () => { if (conn) conn.terminate(); };
+})();
+</script>
+</body>
+</html>

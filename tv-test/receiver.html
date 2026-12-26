@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV-Test – Empfänger</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #1f2a44;
+    color: #f4f1ea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+  }
+  header { display: flex; justify-content: space-between; padding: 3vh 4vw; font-size: 3.2vh; color: #a9b3c9; }
+  #status { color: #f4f1ea; font-weight: 700; }
+  #status.ok { color: #8fd19e; }
+  main { display: grid; place-items: center; }
+  #value {
+    font-size: 40vh;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  #value.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(.5); opacity: 0; } }
+  footer { padding: 2vh 4vw; font-size: 2vh; color: #a9b3c9; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <header>
+    <span id="status">Warte auf Verbindung …</span>
+    <span id="clock"></span>
+  </header>
+  <main><div id="value">🎲</div></main>
+  <footer id="info"></footer>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  // A running clock shows whether the TV page is alive and renders smoothly.
+  setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 250);
+  const info = `Browser: ${navigator.userAgent}\nFenster: ${innerWidth}×${innerHeight} (Pixel-Verhältnis ${devicePixelRatio})`;
+  $('info').textContent = info;
+
+  const receiver = navigator.presentation && navigator.presentation.receiver;
+  if (!receiver) {
+    $('status').textContent = 'Diese Seite ist für den Fernseher gedacht (keine Präsentations-Verbindung).';
+    return;
+  }
+
+  const connections = new Set();
+  function add(c) {
+    connections.add(c);
+    $('status').textContent = `Verbunden (${connections.size})`;
+    $('status').className = 'ok';
+    c.send(JSON.stringify({ type: 'info', text: info.replace(/\n/g, ' | ') }));
+    c.onmessage = e => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch { return; }
+      if (msg.type === 'ping') c.send(JSON.stringify({ type: 'pong', id: msg.id }));
+      if (msg.type === 'roll') {
+        const el = $('value');
+        el.textContent = msg.value;
+        el.classList.remove('pop');
+        void el.offsetWidth;
+        el.classList.add('pop');
+      }
+      if (msg.type === 'hello') $('value').textContent = '👋';
+    };
+    c.onclose = () => {
+      connections.delete(c);
+      $('status').textContent = connections.size ? `Verbunden (${connections.size})` : 'Verbindung getrennt';
+      $('status').className = connections.size ? 'ok' : '';
+    };
+  }
+  receiver.connectionList.then(list => {
+    list.connections.forEach(add);
+    list.onconnectionavailable = e => add(e.connection);
+  });
+})();
+</script>
+</body>
+</html>
