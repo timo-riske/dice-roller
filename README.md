@@ -20,4 +20,5 @@ paste it, press Enter, then open <http://localhost:8010/>.
 
 ## Hosting
 
-Hosted as a static site on GitHub Pages (serves `index.html` from the repo root).
+Live at <https://timo-riske.github.io/dice-roller/> (GitHub Pages, served from `main`, repo root;
+every push to `main` redeploys within about a minute).
