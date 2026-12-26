@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#1f2a44">
 <title>Dice Roller</title>
 <style>
@@ -17,7 +17,8 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; }
+  html, body { margin: 0; overscroll-behavior: none; }   /* no pull-to-refresh */
+  button { touch-action: manipulation; }                  /* no double-tap zoom */
   body {
     min-height: 100vh;
     min-height: 100dvh;
@@ -279,7 +280,7 @@
   }
   .timer.paused { opacity: .45; }
   .timer.low { color: var(--accent); }
-  .prompt .gift {
+  .gift {
     display: block;
     margin: .1rem 0 .4rem;
     max-height: 2.6em;
@@ -384,10 +385,82 @@
   dialog.settings .btn { display: block; margin: 1.3rem 0 0 auto; padding: .55rem 1.4rem; }
   .results { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.7; }
   .results span { color: var(--muted); font-size: .95rem; }
+
+  /* Hit banner floating above the die (so the layout doesn't jump) */
+  .stage-wrap { position: relative; }
+  .hit {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .hit .gift {
+    max-width: 94%;
+    margin: 0;
+    padding: .35rem 1rem;
+    border-radius: 1rem;
+    background: rgba(18, 26, 44, .85);
+    font-size: clamp(1.35rem, 6.5vw, 2rem);
+    font-weight: 800;
+    text-align: center;
+  }
+
+  /* Corner buttons */
+  .fs { right: calc(max(.6rem, env(safe-area-inset-right)) + 2.8rem); padding: .55rem; }
+  .fs svg { width: 100%; height: 100%; }
+
+  /* ---- In a game: exactly one screen, nothing scrolls ---- */
+  body.in-game {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    justify-content: flex-start;
+    gap: .55rem;
+    padding: max(.55rem, env(safe-area-inset-top)) 1rem max(.8rem, env(safe-area-inset-bottom));
+  }
+  body.in-game > h1, body.in-game > .modes, body.in-game .total { display: none; }
+  body.in-game .game { flex: 0 1 auto; min-height: 0; gap: .5rem; }
+  body.in-game .game-head { padding-right: 5.4rem; min-height: 2.2rem; }
+  body.in-game .timer { font-size: clamp(2rem, 7dvh, 3.2rem); }
+  body.in-game .players { gap: .35rem; }
+  body.in-game .players.r2 { row-gap: 1.45rem; padding-top: 1.15rem; }
+  body.in-game .players li { padding: .2rem .7rem; font-size: .88rem; }
+  body.in-game .players .gift-icon { font-size: 1.1rem; }
+  body.in-game .prompt { font-size: 1.2rem; min-height: 4.4rem; }
+  body.in-game .prompt .prev { font-size: .95rem; margin-bottom: .2rem; }
+  body.in-game .stage-wrap {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    container-type: size;   /* the die/wheel size follows the space left */
+  }
+  body.in-game .stage { height: 100%; min-height: 0; }
+  body.in-game .die { --size: min(11rem, 40vw, 46cqh); margin: calc(var(--size) * .55) .4rem 0; }
+  body.in-game .wheel { --size: min(78vw, 20rem, 88cqh); }
+  body.in-game button.roll { padding: .8rem 3rem; font-size: 1.3rem; flex: none; }
+  body.in-game .actions { flex: none; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+  body.in-game .status { min-height: 0; font-size: .8rem; flex: none; }
+  body.in-game .status:empty { display: none; }
+  /* Results screens: no die; a long list scrolls inside itself */
+  body.in-game.summary .stage-wrap { display: none; }
+  body.in-game.summary .prompt { min-height: 0; }
+  body.in-game .game > * { flex-shrink: 0; }
+  body.in-game .game > .results { flex-shrink: 1; min-height: 3.5em; overflow-y: auto; }
+  body.in-game .actions .btn { font-size: .98rem; padding: .62rem 1.2rem; }
 </style>
 </head>
 <body>
   <button type="button" class="gear" id="openSettings" aria-label="Settings">&#9881;&#xFE0E;</button>
+  <button type="button" class="gear fs" id="fullscreen" aria-label="Full screen" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>
+    </svg>
+  </button>
   <dialog class="settings" id="settings">
     <h2>Settings</h2>
     <label class="setting">
@@ -420,6 +493,16 @@
         <input type="number" id="round3Setting" min="0.5" max="60" step="0.5" inputmode="decimal"> min
       </span>
     </label>
+    <div class="setting">
+      <span>
+        <b>Look</b>
+        <small>Roll with dice or a roulette wheel.</small>
+        <span class="modes" role="group" aria-label="Look" style="display: inline-flex; margin-top: .6rem;">
+          <button type="button" data-mode="dice">Dice</button>
+          <button type="button" data-mode="wheel">Wheel</button>
+        </span>
+      </span>
+    </div>
     <form method="dialog"><button class="btn">Done</button></form>
   </dialog>
 
@@ -449,7 +532,10 @@
     <ol class="results" id="results" hidden></ol>
   </section>
 
-  <div class="stage" id="stage" aria-live="polite"></div>
+  <div class="stage-wrap">
+    <div class="stage" id="stage" aria-live="polite"></div>
+    <div class="hit" id="hit" hidden></div>
+  </div>
   <div class="total" id="total"></div>
 
   <button class="roll" id="roll" type="button">Roll</button>
@@ -490,7 +576,9 @@
   const rollBtn = document.getElementById('roll');
   const lessBtn = document.getElementById('less');
   const moreBtn = document.getElementById('more');
-  const modeBtns = document.querySelectorAll('.modes button');
+  const modeBtns = document.querySelectorAll('[data-mode]');   // top switch and settings
+  const hitEl = document.getElementById('hit');
+  const fsBtn = document.getElementById('fullscreen');
   const freeEl = document.getElementById('free');
   const gameEl = document.getElementById('game');
   const roundEl = document.getElementById('gameRound');
@@ -895,6 +983,8 @@
 
   function startGame() {
     game = { round: 1, goAround: 1, setupDone: false, players: [], turn: 0, phase: 'name', last: null, prev: null };
+    enterFullscreen();
+    keepAwake(true);
     saveGame();
     showIdle();
     beginTurn();
@@ -903,6 +993,8 @@
   function endGame() {
     game = null;
     saveGame();
+    keepAwake(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     shakeArmed = true;
     showIdle();
   }
@@ -1112,6 +1204,12 @@
   // Shown after a good number; fades away after HIT_MS (or with the next roll). A redraw keeps
   // the animation where it was instead of starting it again.
   const HIT_MS = 4500;
+  function showHit() {
+    const banner = hitBanner();
+    if (!banner) return;
+    hitEl.replaceChildren(banner);
+    hitEl.hidden = false;
+  }
   function hitBanner() {
     const age = Date.now() - (game.lastHitAt || 0);
     if (age >= HIT_MS) return '';
@@ -1156,6 +1254,11 @@
     gameEl.hidden = !game;
     freeEl.hidden = !!game;
     actionsEl.hidden = !game;
+    document.body.classList.toggle('in-game', !!game);
+    document.body.classList.toggle('summary', !!game && (game.phase === 'done' || game.phase === 'over'));
+    hitEl.hidden = true;
+    hitEl.replaceChildren();
+    updateFullscreenBtn();
     if (!game) {
       rollBtn.hidden = false;
       updateRollBtn();
@@ -1223,7 +1326,7 @@
         const prev = el('span', { class: 'prev' }, `${ps[game.prev].name} rolled a ${game.last}`);
         if (!timed) prev.append(goodMark(game.last));
         promptEl.append(prev);
-        if (timed && game.lastHit) promptEl.append(hitBanner());
+        if (timed && game.lastHit) showHit();
       } else if (timed && !game.clock.started) {
         promptEl.append(el('span', { class: 'prev' }, r2
           ? `Round 2: whenever ${goodPhrase()} comes up, everybody passes the gifts around.`
@@ -1234,7 +1337,7 @@
         if (game.clock.expired) {
           promptEl.append(el('span', { class: 'prev' }, giftsDone()
             ? 'Overtime!'
-            : `Overtime! Keep rolling until the gifts have been passed at least ${minPasses()} times.`));
+            : `Overtime! At least ${minPasses()} passes needed.`));
         } else if (game.clock.started && !timerRunning()) {
           promptEl.append(el('span', { class: 'prev' }, 'Timer paused'));
         }
@@ -1243,7 +1346,7 @@
     } else if (phase === 'rolled') {
       promptEl.replaceChildren(`${current.name} rolled a ${game.last}`);
       if (!timed) promptEl.append(goodMark(game.last));
-      else if (game.lastHit) promptEl.append(hitBanner());
+      else if (game.lastHit) showHit();
 
       const next = nextPlayer(game.turn);
       const label = !next ? 'Show results'
@@ -1422,8 +1525,43 @@
     }
   }
 
+  // ---- Full screen and screen wake lock (during a game) ----------------------
+  function enterFullscreen() {
+    if (!document.fullscreenEnabled || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('portrait').catch(() => {}))
+      .catch(() => {});
+  }
+  function updateFullscreenBtn() {
+    fsBtn.hidden = !(game && document.fullscreenEnabled && !document.fullscreenElement);
+  }
+  fsBtn.addEventListener('click', enterFullscreen);
+  document.addEventListener('fullscreenchange', updateFullscreenBtn);
+
+  // Keep the screen on while a game runs (the phone is passed around, rounds run on a timer).
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch {
+      wakeLock = null;   // not supported or refused: the screen may turn off as usual
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (game && document.visibilityState === 'visible') keepAwake(true);
+  });
+
   game = loadGame();
-  if (game) disarmShake();
+  if (game) {
+    disarmShake();
+    keepAwake(true);
+  }
   showIdle();
 })();
 </script>

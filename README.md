@@ -26,6 +26,10 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
     player after the one who rolled last in round 2. On a good number the screen flashes green and
     shows "X may swap their gift with anyone!". Each player's swaps are counted (badge in the player
     list); when time is up, the game ends with a luck ranking. No overtime.
+  - **On a phone:** starting a game switches to full screen (with a full-screen button next to ⚙ if
+    it was left, e.g. after a reload) and keeps the screen on. During a game the page is exactly
+    one screen tall: the die/wheel shrinks to the space left, so all buttons stay visible; the
+    Dice/Wheel choice moves into ⚙. Pull-to-refresh is blocked while playing.
   - The game is saved in the browser (`localStorage`), so a reload doesn't lose it.
   - **Settings (⚙, top right) → "Hand-over step between players"** (on by default):
     - on: after each roll, tap "Pass the phone to …"; a shake then only rolls once the new player
