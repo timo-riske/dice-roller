@@ -13,6 +13,7 @@
     --die: #fbfaf7;
     --pip: #1f2a44;
     --accent: #e8604c;
+    --gold: #d9b45a;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -24,14 +25,32 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1.6rem;
+    gap: 1.4rem;
     padding: 1.5rem;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
   h1 { margin: 0; font-size: 1.4rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 
-  .dice {
+  /* Dice / Wheel switch */
+  .modes {
+    display: flex;
+    border: 2px solid var(--muted);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .modes button {
+    font: inherit;
+    font-size: .95rem;
+    padding: .45rem 1.3rem;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .modes button[aria-pressed="true"] { background: var(--muted); color: var(--bg); font-weight: 700; }
+
+  .stage {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -39,18 +58,65 @@
     min-height: 9rem;
     align-items: center;
   }
+
+  /* Dice */
   .die {
-    --size: min(36vw, 9rem);
+    --size: min(32vw, 8rem);
+    --dur: 1.2s;
+    position: relative;
     width: var(--size);
     height: var(--size);
+    margin: calc(var(--size) * .8) .4rem 0;   /* headroom for the hop */
+    perspective: calc(var(--size) * 12);
+  }
+  .stage.many .die { --size: min(22vw, 6rem); }
+  .die .hop, .die .cube { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .die .cube { transition: transform var(--dur) cubic-bezier(.18,.7,.25,1); }
+  .die .face {
+    position: absolute;
+    inset: 0;
     background: var(--die);
-    border-radius: 18%;
-    box-shadow: 0 .4rem 0 #c9c3b6, 0 .8rem 1.6rem rgba(0,0,0,.35);
+    border-radius: 14%;
+    box-shadow: inset 0 0 0 2px #e4dfd3, inset 0 0 calc(var(--size) * .14) rgba(0,0,0,.1);
     display: grid;
     grid-template: repeat(3, 1fr) / repeat(3, 1fr);
     padding: 14%;
+    backface-visibility: hidden;
   }
-  .dice.many .die { --size: min(26vw, 7rem); }
+  .face.front  { transform: translateZ(calc(var(--size) / 2)); }
+  .face.back   { transform: rotateY(180deg) translateZ(calc(var(--size) / 2)); }
+  .face.right  { transform: rotateY(90deg)  translateZ(calc(var(--size) / 2)); }
+  .face.left   { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); }
+  .face.top    { transform: rotateX(90deg)  translateZ(calc(var(--size) / 2)); }
+  .face.bottom { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+  .die .shadow {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -18%;
+    height: 16%;
+    border-radius: 50%;
+    background: radial-gradient(rgba(0,0,0,.45), transparent 70%);
+  }
+  .die.rolling .hop    { animation: hop var(--dur) linear; }
+  .die.rolling .shadow { animation: shadow var(--dur) linear; }
+  /* Thrown up, lands, bounces twice, settles */
+  @keyframes hop {
+    0%   { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    22%  { transform: translateY(-75%);  animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    48%  { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    60%  { transform: translateY(-20%);  animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    72%  { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    80%  { transform: translateY(-5%);   animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    88%, 100% { transform: translateY(0); }
+  }
+  @keyframes shadow {
+    0%   { transform: scale(1);   opacity: 1; }
+    22%  { transform: scale(.6);  opacity: .5; }
+    48%  { transform: scale(1);   opacity: 1; }
+    60%  { transform: scale(.85); opacity: .8; }
+    72%, 100% { transform: scale(1); opacity: 1; }
+  }
   .pip {
     width: 72%;
     aspect-ratio: 1;
@@ -60,13 +126,40 @@
     visibility: hidden;
   }
   .pip.on { visibility: visible; }
-  .die.rolling { animation: tumble .6s cubic-bezier(.3,.7,.4,1); }
-  @keyframes tumble {
-    0%   { transform: translateY(0) rotate(0); }
-    25%  { transform: translateY(-1.4rem) rotate(200deg) scale(.9); }
-    55%  { transform: translateY(.3rem) rotate(330deg) scale(1.04); }
-    100% { transform: translateY(0) rotate(360deg); }
+
+  /* Wheel */
+  .wheel {
+    --size: min(78vw, 20rem);
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    box-shadow: 0 .8rem 2rem rgba(0,0,0,.45);
   }
+  .stage.two .wheel { --size: min(42vw, 12rem); }
+  .stage.many .wheel { --size: min(28vw, 8.5rem); }
+  .wheel svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: transform var(--spin, 3s) cubic-bezier(.12,.62,.16,1);
+  }
+  /* Pointer at the top, pointing down into the wheel */
+  .wheel::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -4%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: calc(var(--size) * .06) solid transparent;
+    border-right: calc(var(--size) * .06) solid transparent;
+    border-top: calc(var(--size) * .13) solid var(--fg);
+    filter: drop-shadow(0 .15rem .15rem rgba(0,0,0,.5));
+    z-index: 1;
+  }
+  .wheel.landed svg .win { fill: #2e9e5b; }
 
   .total { font-size: 1.2rem; color: var(--muted); min-height: 1.5em; }
   .total strong { color: var(--fg); font-size: 1.6rem; }
@@ -84,6 +177,7 @@
     cursor: pointer;
   }
   button.roll:active { transform: translateY(.2rem); box-shadow: 0 .1rem 0 #b54535; }
+  button.roll:disabled { opacity: .6; cursor: default; }
 
   .count { display: flex; align-items: center; gap: .6rem; color: var(--muted); }
   .count button {
@@ -92,7 +186,7 @@
     color: var(--fg); cursor: pointer;
   }
   .count button:disabled { opacity: .3; cursor: default; }
-  .count output { min-width: 4.5rem; text-align: center; color: var(--fg); }
+  .count output { min-width: 5rem; text-align: center; color: var(--fg); }
 
   .status { font-size: .9rem; color: var(--muted); text-align: center; max-width: 22rem; min-height: 1.2em; }
   .status.ok { color: #8fd19e; }
@@ -101,22 +195,27 @@
 <body>
   <h1>Dice Roller</h1>
 
-  <div class="dice" id="dice" aria-live="polite"></div>
+  <div class="modes" role="group" aria-label="Visual">
+    <button type="button" data-mode="dice">Dice</button>
+    <button type="button" data-mode="wheel">Wheel</button>
+  </div>
+
+  <div class="stage" id="stage" aria-live="polite"></div>
   <div class="total" id="total"></div>
 
   <button class="roll" id="roll" type="button">Roll</button>
 
   <div class="count">
-    <button type="button" id="less" aria-label="Fewer dice">−</button>
-    <output id="countLabel">1 die</output>
-    <button type="button" id="more" aria-label="More dice">+</button>
+    <button type="button" id="less" aria-label="Fewer">&minus;</button>
+    <output id="countLabel"></output>
+    <button type="button" id="more" aria-label="More">+</button>
   </div>
 
   <div class="status" id="status"></div>
 
 <script>
 (() => {
-  const MAX_DICE = 6;
+  const MAX_COUNT = 6;
   // Which of the 9 grid cells (0..8, row by row) show a pip for each value.
   const PIPS = {
     1: [4],
@@ -126,73 +225,282 @@
     5: [0, 2, 4, 6, 8],
     6: [0, 2, 3, 5, 6, 8],
   };
+  // Wheel pockets, clockwise from the top: every number 4 times, never two equal neighbours.
+  const POCKETS = [1,4,2,6,3,5, 2,5,1,3,6,4, 3,6,4,1,5,2, 4,2,5,6,1,3];
+  const POCKET_DEG = 360 / POCKETS.length;
 
-  const diceEl = document.getElementById('dice');
+  const stage = document.getElementById('stage');
   const totalEl = document.getElementById('total');
   const statusEl = document.getElementById('status');
   const countLabel = document.getElementById('countLabel');
+  const rollBtn = document.getElementById('roll');
   const lessBtn = document.getElementById('less');
   const moreBtn = document.getElementById('more');
+  const modeBtns = document.querySelectorAll('.modes button');
 
+  let mode = localStorage.getItem('dice-mode') === 'wheel' ? 'wheel' : 'dice';
   let count = Number(localStorage.getItem('dice-count')) || 1;
-  let values = [];
+  let spinning = false;
+  let spinTimer = 0;
 
-  function randomFace() {
+  function randomInt(n) {
+    // Unbiased integer in 0..n-1.
     const buf = new Uint32Array(1);
-    // Rejection sampling for an unbiased 1..6.
-    const limit = Math.floor(0x100000000 / 6) * 6;
+    const limit = Math.floor(0x100000000 / n) * n;
     do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
-    return (buf[0] % 6) + 1;
+    return buf[0] % n;
+  }
+  const randomFace = () => randomInt(6) + 1;
+
+  function showTotal(values) {
+    const sum = values.reduce((a, b) => a + b, 0);
+    if (values.length > 1) totalEl.innerHTML = `Total: <strong>${sum}</strong>`;
+    else if (mode === 'wheel' && values.length) totalEl.innerHTML = `Result: <strong>${sum}</strong>`;
+    else totalEl.textContent = '';
   }
 
-  function makeDie(value) {
+  // ---- Dice ------------------------------------------------------------------
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  // A real die: opposite faces add up to 7.
+  const FACES = { front: 1, back: 6, top: 2, bottom: 5, right: 3, left: 4 };
+  // Cube rotation [x, y] (degrees, modulo 360) that turns each value's face towards the viewer.
+  const SHOW = { 1: [0, 0], 6: [0, 180], 2: [-90, 0], 5: [90, 0], 3: [0, -90], 4: [0, 90] };
+
+  function makeDie() {
     const die = document.createElement('div');
     die.className = 'die';
     die.setAttribute('role', 'img');
-    for (let i = 0; i < 9; i++) {
-      const pip = document.createElement('span');
-      pip.className = 'pip';
-      die.appendChild(pip);
+    const hop = document.createElement('div');
+    hop.className = 'hop';
+    const cube = document.createElement('div');
+    cube.className = 'cube';
+    for (const [side, value] of Object.entries(FACES)) {
+      const face = document.createElement('div');
+      face.className = `face ${side}`;
+      for (let i = 0; i < 9; i++) {
+        const pip = document.createElement('span');
+        pip.className = 'pip' + (PIPS[value].includes(i) ? ' on' : '');
+        face.appendChild(pip);
+      }
+      cube.appendChild(face);
     }
-    setFace(die, value);
+    const shadow = document.createElement('div');
+    shadow.className = 'shadow';
+    hop.appendChild(cube);
+    die.append(hop, shadow);
+    die.rot = { x: 0, y: 0, z: 0 };
     return die;
   }
 
-  function setFace(die, value) {
-    die.setAttribute('aria-label', `Die showing ${value}`);
-    die.querySelectorAll('.pip').forEach((pip, i) => {
-      pip.classList.toggle('on', PIPS[value].includes(i));
+  // Move angle `from` by `turns` full turns in a random direction, ending on `base` (mod 360).
+  function turnTo(from, base, turns) {
+    const mod = v => ((v % 360) + 360) % 360;
+    if (randomInt(2)) {
+      const t = from + turns * 360;
+      return t + mod(base - t);
+    }
+    const t = from - turns * 360;
+    return t - mod(t - base);
+  }
+
+  function rollDice() {
+    let dice = [...stage.querySelectorAll('.die')];
+    if (dice.length !== count) {
+      dice = Array.from({ length: count }, makeDie);
+      stage.replaceChildren(...dice);
+      void stage.offsetWidth;
+    }
+
+    spinning = true;
+    rollBtn.disabled = true;
+    totalEl.textContent = '';
+    const values = [];
+    let longest = 0;
+
+    dice.forEach(die => {
+      const value = randomFace();
+      values.push(value);
+      const [bx, by] = SHOW[value];
+      const twist = (Math.random() - .5) * 30;   // lands slightly askew, like a real die
+      const r = die.rot;
+      r.x = turnTo(r.x, bx, 1 + randomInt(2));
+      r.y = turnTo(r.y, by, 1 + randomInt(2));
+      r.z = turnTo(r.z, twist, randomInt(2));
+
+      const seconds = reduceMotion.matches ? .05 : 1.05 + Math.random() * .35;
+      longest = Math.max(longest, seconds);
+      die.style.setProperty('--dur', `${seconds}s`);
+      // Restart the hop animation.
+      die.classList.remove('rolling');
+      void die.offsetWidth;
+      die.classList.add('rolling');
+      die.querySelector('.cube').style.transform =
+        `rotateZ(${r.z}deg) rotateX(${r.x}deg) rotateY(${r.y}deg)`;
+      die.setAttribute('aria-label', `Die showing ${value}`);
     });
+
+    if (navigator.vibrate) navigator.vibrate(30);
+    clearTimeout(spinTimer);
+    spinTimer = setTimeout(() => {
+      showTotal(values);
+      spinning = false;
+      rollBtn.disabled = false;
+      if (navigator.vibrate) navigator.vibrate([20, 60, 20]);
+    }, longest * 1000);
   }
 
-  function render() {
-    diceEl.replaceChildren(...values.map(makeDie));
-    diceEl.classList.toggle('many', count > 2);
-    countLabel.textContent = count === 1 ? '1 die' : `${count} dice`;
-    lessBtn.disabled = count <= 1;
-    moreBtn.disabled = count >= MAX_DICE;
-    totalEl.innerHTML = count > 1 ? `Total: <strong>${values.reduce((a, b) => a + b, 0)}</strong>` : '';
+  // ---- Wheel -----------------------------------------------------------------
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function point(deg, r) {
+    const rad = deg * Math.PI / 180;
+    return `${(r * Math.sin(rad)).toFixed(3)},${(-r * Math.cos(rad)).toFixed(3)}`;
+  }
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
   }
 
+  function makeWheel() {
+    const wrap = document.createElement('div');
+    wrap.className = 'wheel';
+    wrap.setAttribute('role', 'img');
+    const svg = svgEl('svg', { viewBox: '-100 -100 200 200' });
+    svg.appendChild(svgEl('circle', { r: 99, fill: '#3b2a1a' }));
+    POCKETS.forEach((value, k) => {
+      const a0 = k * POCKET_DEG, a1 = a0 + POCKET_DEG, mid = a0 + POCKET_DEG / 2;
+      svg.appendChild(svgEl('path', {
+        d: `M0,0 L${point(a0, 92)} A92,92 0 0 1 ${point(a1, 92)} Z`,
+        fill: k % 2 ? '#1b1b1b' : '#c0262d',
+        stroke: '#d9b45a', 'stroke-width': .6,
+        'data-pocket': k,
+      }));
+      const text = svgEl('text', {
+        x: 0, y: -77, transform: `rotate(${mid})`,
+        'text-anchor': 'middle', 'dominant-baseline': 'central',
+        'font-size': 13, 'font-weight': 700, fill: '#fff',
+        'font-family': 'system-ui, sans-serif',
+      });
+      text.textContent = value;
+      svg.appendChild(text);
+    });
+    svg.appendChild(svgEl('circle', { r: 92, fill: 'none', stroke: '#d9b45a', 'stroke-width': 3 }));
+    svg.appendChild(svgEl('circle', { r: 56, fill: '#24452f', stroke: '#d9b45a', 'stroke-width': 2 }));
+    svg.appendChild(svgEl('circle', { r: 14, fill: '#d9b45a' }));
+    wrap.appendChild(svg);
+    // Start at a random pocket so the wheel doesn't always look the same.
+    wrap.rotation = -randomInt(POCKETS.length) * POCKET_DEG - POCKET_DEG / 2;
+    svg.style.transition = 'none';
+    svg.style.transform = `rotate(${wrap.rotation}deg)`;
+    return wrap;
+  }
+
+  function buildWheels() {
+    const wheels = Array.from({ length: count }, makeWheel);
+    stage.replaceChildren(...wheels);
+    stage.classList.toggle('two', count === 2);
+    return wheels;
+  }
+
+  function spinWheels() {
+    let wheels = [...stage.querySelectorAll('.wheel')];
+    if (wheels.length !== count) wheels = buildWheels();
+    // Force a layout so a freshly built wheel animates from its start angle.
+    void stage.offsetWidth;
+
+    spinning = true;
+    rollBtn.disabled = true;
+    totalEl.textContent = '';
+    const values = [];
+    let longest = 0;
+
+    wheels.forEach(wheel => {
+      const svg = wheel.querySelector('svg');
+      wheel.classList.remove('landed');
+      svg.querySelector('.win')?.classList.remove('win');
+
+      const pocket = randomInt(POCKETS.length);
+      values.push(POCKETS[pocket]);
+      // Land somewhere inside the pocket, not always dead centre.
+      const jitter = (Math.random() - .5) * POCKET_DEG * .7;
+      const target = -(pocket * POCKET_DEG + POCKET_DEG / 2 + jitter);
+      const turns = 4 + randomInt(3);
+      const delta = ((target - wheel.rotation) % 360 + 360) % 360;
+      wheel.rotation += turns * 360 + delta;
+
+      const seconds = 2.8 + Math.random() * 1.2;
+      longest = Math.max(longest, seconds);
+      svg.style.transition = '';
+      svg.style.setProperty('--spin', `${seconds}s`);
+      svg.style.transform = `rotate(${wheel.rotation}deg)`;
+      wheel.pocket = pocket;
+    });
+
+    clearTimeout(spinTimer);
+    spinTimer = setTimeout(() => {
+      wheels.forEach((wheel, i) => {
+        wheel.classList.add('landed');
+        wheel.querySelector(`[data-pocket="${wheel.pocket}"]`).classList.add('win');
+        wheel.setAttribute('aria-label', `Wheel showing ${values[i]}`);
+      });
+      showTotal(values);
+      spinning = false;
+      rollBtn.disabled = false;
+      if (navigator.vibrate) navigator.vibrate(40);
+    }, longest * 1000 + 50);
+  }
+
+  // ---- Controls --------------------------------------------------------------
   function roll() {
-    values = Array.from({ length: count }, randomFace);
-    render();
-    diceEl.querySelectorAll('.die').forEach(d => d.classList.add('rolling'));
-    if (navigator.vibrate) navigator.vibrate(40);
+    if (spinning) return;
+    if (mode === 'wheel') spinWheels();
+    else rollDice();
+  }
+
+  function stopSpin() {
+    clearTimeout(spinTimer);
+    spinning = false;
+    rollBtn.disabled = false;
+  }
+
+  function updateControls() {
+    const noun = mode === 'wheel' ? ['wheel', 'wheels'] : ['die', 'dice'];
+    countLabel.textContent = `${count} ${count === 1 ? noun[0] : noun[1]}`;
+    lessBtn.disabled = count <= 1;
+    moreBtn.disabled = count >= MAX_COUNT;
+    stage.classList.toggle('many', count > 2);
+    stage.classList.toggle('two', count === 2);
+    modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  }
+
+  function showIdle() {
+    // Wheel mode shows still wheels until the first spin; dice mode rolls right away.
+    stopSpin();
+    updateControls();
+    if (mode === 'wheel') { buildWheels(); totalEl.textContent = ''; }
+    else rollDice();
   }
 
   function setCount(n) {
-    count = Math.max(1, Math.min(MAX_DICE, n));
+    count = Math.max(1, Math.min(MAX_COUNT, n));
     localStorage.setItem('dice-count', count);
-    roll();
+    showIdle();
   }
 
-  document.getElementById('roll').addEventListener('click', () => {
+  function setMode(m) {
+    if (m === mode) return;
+    mode = m;
+    localStorage.setItem('dice-mode', mode);
+    showIdle();
+  }
+
+  rollBtn.addEventListener('click', () => {
     requestMotionPermission();
     roll();
   });
   lessBtn.addEventListener('click', () => setCount(count - 1));
   moreBtn.addEventListener('click', () => setCount(count + 1));
+  modeBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.addEventListener('keydown', e => {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); roll(); }
   });
@@ -245,16 +553,16 @@
     statusEl.classList.toggle('ok', ok);
   }
 
-  if (typeof DeviceMotionEvent === 'undefined') {
-    setStatus('');
-  } else if (!window.isSecureContext) {
-    setStatus('Shake to roll only works over HTTPS.');
-  } else {
-    if (typeof DeviceMotionEvent.requestPermission !== 'function') startListening();
-    // Desktops fire no motion events, so the hint only appears on devices with a sensor.
+  if (typeof DeviceMotionEvent !== 'undefined') {
+    if (!window.isSecureContext) {
+      setStatus('Shake to roll only works over HTTPS.');
+    } else if (typeof DeviceMotionEvent.requestPermission !== 'function') {
+      // Desktops fire no motion events, so the hint only appears on devices with a sensor.
+      startListening();
+    }
   }
 
-  roll();
+  showIdle();
 })();
 </script>
 </body>

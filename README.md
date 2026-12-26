@@ -3,6 +3,9 @@
 A tiny single-page dice roller (`index.html`, no dependencies, no build step).
 
 - Tap **Roll** (or press Space/Enter) to roll; choose 1–6 dice with − / +.
+- Two visuals, switchable at the top (the choice is remembered): **Dice** with pips, or a
+  roulette-style **Wheel** with 24 pockets (each number 1–6 four times) that spins down under a
+  pointer.
 - **Shake to roll:** on phones with a motion sensor, shaking the device rolls the dice
   (Chrome on Android works without a permission prompt; on iPhone the first tap on
   Roll asks for motion access).
