@@ -49,6 +49,23 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
 - Shake detection needs a secure context (HTTPS or `localhost`). Served over plain
   `http://<LAN-IP>`, the button works but shaking does not.
 
+## Showing the game on a TV (Chromecast)
+
+The phone stays the controller; a Chromecast shows a big TV view (die or wheel on the left,
+round, timer, players and prompts on the right, the green flash and banners on a good number).
+
+- Tap the **Cast icon** at the top right (next to ⚙; shown only when a Chromecast is on the same
+  network) and pick the TV. Works from Chrome on Android and Chrome on a computer.
+- The TV page is our own Cast app: `tv/index.html`, registered in the Google Cast SDK Developer
+  Console as Custom Receiver **802C06C3** (published, so any Chromecast can run it; the receiver
+  URL is <https://timo-riske.github.io/dice-roller/tv/>).
+- The phone sends the TV the current view after every change (texts already translated) and
+  every roll with its result and timing, so the TV animates the same roll at the same time.
+  Channel: `urn:x-cast:dice-roller`. The TV counts the timer down by itself between updates.
+- Mirroring the whole phone screen also works (use landscape, see above) but lags more.
+- `tv-test/` holds the test pages used to find this route (Presentation API, Cast app launch,
+  connection and round-trip time to our Cast app).
+
 ## Local server
 
 | Batch file              | Server                         | Port |

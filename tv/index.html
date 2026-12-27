@@ -4,81 +4,563 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Würfeln – TV</title>
-<!-- Google Cast receiver (CAF). This page runs on the Chromecast as our own registered Cast app. -->
+<!-- Google Cast receiver (CAF). This page runs on the Chromecast as our own Cast app (802C06C3).
+     The phone runs the game and sends this page what to show: see "TV (Chromecast)" in ../index.html. -->
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <style>
+  :root {
+    --bg: #1f2a44;
+    --fg: #f4f1ea;
+    --muted: #a9b3c9;
+    --die: #fbfaf7;
+    --pip: #1f2a44;
+    --accent: #e8604c;
+    --green: #8fd19e;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: #1f2a44;
-    color: #f4f1ea;
+    background: var(--bg);
+    color: var(--fg);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display: grid;
-    grid-template-rows: auto 1fr auto;
+    font-size: 2.8vh;
     overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas: "stage info";
+    column-gap: 4vw;
+    padding: 5vh 5vw;
   }
-  header { display: flex; justify-content: space-between; padding: 4vh 5vw 0; font-size: 3.4vh; color: #a9b3c9; }
-  #status { font-weight: 700; color: #f4f1ea; }
-  #status.ok { color: #8fd19e; }
-  main { display: grid; place-items: center; }
-  #value { font-size: 42vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  #value.pop { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
-  @keyframes pop { from { transform: scale(.5); opacity: 0; } }
-  footer { padding: 0 5vw 4vh; font-size: 2.2vh; color: #a9b3c9; white-space: pre-wrap; }
+  /* Free rolling: just the dice, centred */
+  body.free { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage"; }
+  body.free .info { display: none; }
+  /* Results: no die, the info column takes the whole screen */
+  body.summary { grid-template-columns: minmax(0, 1fr); grid-template-areas: "info"; }
+  body.summary .stage-wrap { display: none; }
+  body.waiting > :not(.waiting-note):not(.conn) { display: none; }
+
+  .waiting-note {
+    grid-column: 1 / -1;
+    align-self: center;
+    justify-self: center;
+    text-align: center;
+    font-size: 5vh;
+    font-weight: 700;
+  }
+  .waiting-note small { display: block; margin-top: 1.5vh; font-size: 2.8vh; font-weight: 400; color: var(--muted); }
+  body:not(.waiting) .waiting-note { display: none; }
+  .conn { position: fixed; left: 2vw; bottom: 2vh; font-size: 2vh; color: var(--muted); }
+
+  /* ---- Stage: die or wheel ---- */
+  .stage-wrap { grid-area: stage; position: relative; display: grid; place-items: center; min-height: 0; }
+  .stage {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4vh;
+  }
+  .total { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 4vh; color: var(--muted); }
+  .total strong { color: var(--fg); font-size: 6vh; }
+
+  .die {
+    --size: 34vh;
+    --dur: 1.2s;
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    margin: calc(var(--size) * .55) 2vh 0;   /* headroom for the hop */
+    perspective: calc(var(--size) * 12);
+  }
+  .stage.two .die { --size: 26vh; }
+  .stage.many .die { --size: 17vh; margin-top: calc(var(--size) * .45); }
+  .die .hop, .die .cube { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .die .cube { transition: transform var(--dur) cubic-bezier(.18,.7,.25,1); }
+  .die .face {
+    position: absolute;
+    inset: 0;
+    background: var(--die);
+    border-radius: 14%;
+    box-shadow: inset 0 0 0 2px #e4dfd3, inset 0 0 calc(var(--size) * .14) rgba(0,0,0,.1);
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    padding: 14%;
+    backface-visibility: hidden;
+  }
+  .face.front  { transform: translateZ(calc(var(--size) / 2)); }
+  .face.back   { transform: rotateY(180deg) translateZ(calc(var(--size) / 2)); }
+  .face.right  { transform: rotateY(90deg)  translateZ(calc(var(--size) / 2)); }
+  .face.left   { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); }
+  .face.top    { transform: rotateX(90deg)  translateZ(calc(var(--size) / 2)); }
+  .face.bottom { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+  .die .shadow {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -18%;
+    height: 16%;
+    border-radius: 50%;
+    background: radial-gradient(rgba(0,0,0,.45), transparent 70%);
+  }
+  .die.rolling .hop    { animation: hop var(--dur) linear; }
+  .die.rolling .shadow { animation: shadow var(--dur) linear; }
+  @keyframes hop {
+    0%   { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    22%  { transform: translateY(-50%);  animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    48%  { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    60%  { transform: translateY(-14%);  animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    72%  { transform: translateY(0);     animation-timing-function: cubic-bezier(.3,.6,.5,1); }
+    80%  { transform: translateY(-4%);   animation-timing-function: cubic-bezier(.5,0,.8,.5); }
+    88%, 100% { transform: translateY(0); }
+  }
+  @keyframes shadow {
+    0%   { transform: scale(1);   opacity: 1; }
+    22%  { transform: scale(.6);  opacity: .5; }
+    48%  { transform: scale(1);   opacity: 1; }
+    60%  { transform: scale(.85); opacity: .8; }
+    72%, 100% { transform: scale(1); opacity: 1; }
+  }
+  .pip { width: 72%; aspect-ratio: 1; border-radius: 50%; background: var(--pip); place-self: center; visibility: hidden; }
+  .pip.on { visibility: visible; }
+
+  .wheel {
+    --size: 74vh;
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    box-shadow: 0 1.5vh 4vh rgba(0,0,0,.45);
+  }
+  .stage.two .wheel { --size: 42vh; }
+  .stage.many .wheel { --size: 28vh; }
+  body.free .wheel { --size: 70vh; }
+  body.free .stage.two .wheel { --size: 60vh; }
+  body.free .stage.many .wheel { --size: 34vh; }
+  .wheel svg { display: block; width: 100%; height: 100%; transition: transform var(--spin, 3s) cubic-bezier(.12,.62,.16,1); }
+  .wheel::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -4%;
+    transform: translateX(-50%);
+    border-left: calc(var(--size) * .06) solid transparent;
+    border-right: calc(var(--size) * .06) solid transparent;
+    border-top: calc(var(--size) * .13) solid var(--fg);
+    filter: drop-shadow(0 .3vh .3vh rgba(0,0,0,.5));
+    z-index: 1;
+  }
+  .wheel.landed svg .win { fill: #2e9e5b; }
+
+  /* ---- Info column ---- */
+  .info {
+    grid-area: info;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 2.2vh;
+    text-align: center;
+  }
+  body.summary .info { width: min(100%, 120vh); justify-self: center; }
+  .head { font-size: 3.2vh; color: var(--muted); }
+  .timer { font-size: 14vh; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .timer.paused { opacity: .45; }
+  .timer.low { color: var(--accent); }
+  .timer.overtime { font-size: 9vh; }
+  .players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2vh; }
+  .players li {
+    position: relative;
+    padding: .7vh 2vh;
+    border-radius: 999px;
+    background: #33405f;
+    border: .35vh solid transparent;
+    font-size: 3.2vh;
+  }
+  .players li.done { background: #2e9e5b; }
+  .players li.done::before { content: "\2713\00a0"; }
+  .players li.current { border-color: var(--accent); font-weight: 700; }
+  .players li.pending { background: transparent; border-style: dashed; color: var(--muted); }
+  .players.r2 { row-gap: 5vh; padding-top: 4.5vh; }
+  .players .gift-icon {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    transform: translateX(-50%);
+    font-size: 4.2vh;
+    line-height: 1.2;
+    animation: pop .5s cubic-bezier(.3,1.6,.5,1);
+  }
+  .players .swaps {
+    display: inline-block;
+    margin-left: 1vh;
+    padding: 0 1.1vh;
+    border-radius: 999px;
+    background: rgba(255,255,255,.14);
+    font-size: 2.5vh;
+    font-weight: 700;
+  }
+  .gift-info { margin: 0; font-size: 2.6vh; color: var(--muted); }
+  .gift-info.ok { color: var(--green); }
+  .prompt { margin: 0; font-size: 5vh; font-weight: 700; line-height: 1.25; }
+  .prompt .good { color: var(--green); }
+  .prompt .prev { display: block; margin-bottom: 1vh; font-size: 3.2vh; font-weight: 600; color: var(--muted); }
+  .prompt .luck { margin: 2.5vh 0 0; }
+  .results {
+    margin: 0;
+    padding: 0;
+    list-style-position: inside;
+    font-size: 3.6vh;
+    line-height: 1.6;
+    columns: 2;
+    column-gap: 8vh;
+    text-align: left;
+  }
+  .results span { color: var(--muted); font-size: 3vh; }
+
+  /* ---- Good number: green flash and the banner above the die ---- */
+  .gift {
+    display: block;
+    max-height: 3.8em;
+    overflow: hidden;
+    line-height: 1.2;
+    color: var(--green);
+    animation: gift 4.5s linear forwards;
+  }
+  @keyframes gift {
+    0%   { transform: scale(.6); opacity: 0; }
+    8%   { transform: scale(1.08); opacity: 1; }
+    12%  { transform: scale(1); }
+    75%  { opacity: 1; max-height: 3.8em; }
+    92%  { opacity: 0; max-height: 3.8em; }
+    100% { opacity: 0; max-height: 0; }
+  }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+  .prompt .gift { font-size: 6vh; margin: .5vh 0 1.5vh; }
+  .hit { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; z-index: 2; }
+  .hit .gift {
+    max-width: 96%;
+    padding: 1.2vh 3vh;
+    border-radius: 2.5vh;
+    background: rgba(18, 26, 44, .85);
+    font-size: 8vh;
+    font-weight: 800;
+  }
+  .flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(70, 220, 120, .85), rgba(30, 160, 80, .6));
+    opacity: 0;
+    z-index: 5;
+  }
+  .flash.on { animation: flash 1.4s ease-out; }
+  @keyframes flash {
+    0%   { opacity: 0; }
+    12%  { opacity: .75; }
+    35%  { opacity: 0; }
+    50%  { opacity: .75; }
+    100% { opacity: 0; }
+  }
 </style>
 </head>
-<body>
-  <header>
-    <span id="status">Startet …</span>
-    <span id="clock"></span>
-  </header>
-  <main><div id="value">🎲</div></main>
-  <footer id="info"></footer>
+<body class="waiting">
+  <div class="waiting-note" id="waiting">🎲<br><span id="waitText">Warte auf das Handy …</span>
+    <small id="waitHelp">Auf dem Handy im Spiel oben das Cast-Symbol antippen.</small></div>
+
+  <div class="stage-wrap">
+    <div class="stage" id="stage"></div>
+    <div class="hit" id="hit" hidden></div>
+    <div class="total" id="total"></div>
+  </div>
+
+  <section class="info">
+    <div class="head" id="head"></div>
+    <div class="timer" id="timer" hidden></div>
+    <ol class="players" id="players"></ol>
+    <p class="gift-info" id="giftInfo" hidden></p>
+    <p class="prompt" id="prompt"></p>
+    <ol class="results" id="results" hidden></ol>
+  </section>
+
+  <div class="flash" id="flash"></div>
+  <div class="conn" id="conn"></div>
 
 <script>
 (() => {
-  const NS = 'urn:x-cast:dice-roller';   // our message channel; the phone uses the same name
+  const NS = 'urn:x-cast:dice-roller';   // the phone uses the same channel name
   const $ = id => document.getElementById(id);
-  // A running clock shows that the TV page is alive and renders smoothly.
-  setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 250);
-  $('info').textContent = `Bildschirm ${innerWidth}×${innerHeight} · ${navigator.userAgent}`;
+  const stage = $('stage');
 
-  const setStatus = (text, ok) => { $('status').textContent = text; $('status').className = ok ? 'ok' : ''; };
-  const showValue = v => {
-    const el = $('value');
-    el.textContent = v;
-    el.classList.remove('pop');
-    void el.offsetWidth;
-    el.classList.add('pop');
+  const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const POCKETS = [1,4,2,6,3,5, 2,5,1,3,6,4, 3,6,4,1,5,2, 4,2,5,6,1,3];
+  const POCKET_DEG = 360 / POCKETS.length;
+  const FACES = { front: 1, back: 6, top: 2, bottom: 5, right: 3, left: 4 };
+  const SHOW = { 1: [0, 0], 6: [0, 180], 2: [-90, 0], 5: [90, 0], 3: [0, -90], 4: [0, 90] };
+  const rnd = n => Math.floor(Math.random() * n);
+
+  const TEXTS = {
+    de: { wait: 'Warte auf das Handy …', help: 'Auf dem Handy oben das Cast-Symbol antippen.', gone: 'Handy getrennt' },
+    en: { wait: 'Waiting for the phone …', help: 'Tap the Cast icon at the top of the phone.', gone: 'Phone disconnected' },
   };
+  let lang = 'de';
 
-  if (!/CrKey/.test(navigator.userAgent) || !window.cast || !cast.framework) {
-    setStatus('Diese Seite läuft auf dem Chromecast (als Cast-App).');
-    return;
+  // ---- Dice and wheels (same look as on the phone) ----------------------------
+  function makeDie(value = 1) {
+    const die = document.createElement('div');
+    die.className = 'die';
+    const hop = document.createElement('div');
+    hop.className = 'hop';
+    const cube = document.createElement('div');
+    cube.className = 'cube';
+    for (const [side, v] of Object.entries(FACES)) {
+      const face = document.createElement('div');
+      face.className = `face ${side}`;
+      for (let i = 0; i < 9; i++) {
+        const pip = document.createElement('span');
+        pip.className = 'pip' + (PIPS[v].includes(i) ? ' on' : '');
+        face.appendChild(pip);
+      }
+      cube.appendChild(face);
+    }
+    const shadow = document.createElement('div');
+    shadow.className = 'shadow';
+    hop.appendChild(cube);
+    die.append(hop, shadow);
+    die.rot = { x: SHOW[value][0], y: SHOW[value][1], z: 0 };
+    cube.style.transform = `rotateZ(0deg) rotateX(${die.rot.x}deg) rotateY(${die.rot.y}deg)`;
+    return die;
+  }
+  function turnTo(from, base, turns) {
+    const mod = v => ((v % 360) + 360) % 360;
+    if (rnd(2)) { const t = from + turns * 360; return t + mod(base - t); }
+    const t = from - turns * 360;
+    return t - mod(t - base);
+  }
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function point(deg, r) {
+    const rad = deg * Math.PI / 180;
+    return `${(r * Math.sin(rad)).toFixed(3)},${(-r * Math.cos(rad)).toFixed(3)}`;
+  }
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+  function makeWheel() {
+    const wrap = document.createElement('div');
+    wrap.className = 'wheel';
+    const svg = svgEl('svg', { viewBox: '-100 -100 200 200' });
+    svg.appendChild(svgEl('circle', { r: 99, fill: '#3b2a1a' }));
+    POCKETS.forEach((value, k) => {
+      const a0 = k * POCKET_DEG, a1 = a0 + POCKET_DEG, mid = a0 + POCKET_DEG / 2;
+      svg.appendChild(svgEl('path', {
+        d: `M0,0 L${point(a0, 92)} A92,92 0 0 1 ${point(a1, 92)} Z`,
+        fill: k % 2 ? '#1b1b1b' : '#c0262d', stroke: '#d9b45a', 'stroke-width': .6, 'data-pocket': k,
+      }));
+      const text = svgEl('text', {
+        x: 0, y: -77, transform: `rotate(${mid})`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        'font-size': 13, 'font-weight': 700, fill: '#fff', 'font-family': 'system-ui, sans-serif',
+      });
+      text.textContent = value;
+      svg.appendChild(text);
+    });
+    svg.appendChild(svgEl('circle', { r: 92, fill: 'none', stroke: '#d9b45a', 'stroke-width': 3 }));
+    svg.appendChild(svgEl('circle', { r: 56, fill: '#24452f', stroke: '#d9b45a', 'stroke-width': 2 }));
+    svg.appendChild(svgEl('circle', { r: 14, fill: '#d9b45a' }));
+    wrap.appendChild(svg);
+    wrap.rotation = -rnd(POCKETS.length) * POCKET_DEG - POCKET_DEG / 2;
+    svg.style.transition = 'none';
+    svg.style.transform = `rotate(${wrap.rotation}deg)`;
+    return wrap;
   }
 
-  const context = cast.framework.CastReceiverContext.getInstance();
-  const senders = () => context.getSenders().length;
+  // What the stage shows right now, so a state update only rebuilds it when something changed.
+  let shown = { mode: null, count: 0, values: '' };
+  let animUntil = 0;
+  let landTimer = 0;
+  function setStageClass(n) {
+    stage.classList.toggle('two', n === 2);
+    stage.classList.toggle('many', n > 2);
+  }
+  function buildStill(st) {
+    const n = st.count;
+    setStageClass(n);
+    if (st.mode === 'wheel') stage.replaceChildren(...Array.from({ length: n }, makeWheel));
+    else stage.replaceChildren(...Array.from({ length: n }, (_, i) => makeDie(st.values[i] || 1)));
+    shown = { mode: st.mode, count: n, values: st.mode === 'wheel' ? '' : st.values.join() };
+  }
 
+  // A roll on the phone: animate the same result with the same timing.
+  function animateRoll(msg) {
+    const items = msg.items;
+    const n = items.length;
+    const kind = msg.mode === 'wheel' ? 'wheel' : 'die';
+    let els = [...stage.querySelectorAll('.' + kind)];
+    if (els.length !== n) {
+      setStageClass(n);
+      els = items.map(() => kind === 'wheel' ? makeWheel() : makeDie());
+      stage.replaceChildren(...els);
+    }
+    void stage.offsetWidth;
+    let longest = 0;
+    items.forEach((it, i) => {
+      const e = els[i];
+      longest = Math.max(longest, it.seconds);
+      if (kind === 'die') {
+        const [bx, by] = SHOW[it.value];
+        const r = e.rot;
+        r.x = turnTo(r.x, bx, 1 + rnd(2));
+        r.y = turnTo(r.y, by, 1 + rnd(2));
+        r.z = turnTo(r.z, (Math.random() - .5) * 30, rnd(2));
+        e.style.setProperty('--dur', `${it.seconds}s`);
+        e.classList.remove('rolling');
+        void e.offsetWidth;
+        e.classList.add('rolling');
+        e.querySelector('.cube').style.transform = `rotateZ(${r.z}deg) rotateX(${r.x}deg) rotateY(${r.y}deg)`;
+      } else {
+        const svg = e.querySelector('svg');
+        e.classList.remove('landed');
+        svg.querySelector('.win')?.classList.remove('win');
+        const target = -(it.pocket * POCKET_DEG + POCKET_DEG / 2 + it.jitter);
+        const delta = ((target - e.rotation) % 360 + 360) % 360;
+        e.rotation += (4 + rnd(3)) * 360 + delta;
+        svg.style.transition = '';
+        svg.style.setProperty('--spin', `${it.seconds}s`);
+        svg.style.transform = `rotate(${e.rotation}deg)`;
+        e.pocket = it.pocket;
+      }
+    });
+    shown = { mode: msg.mode, count: n, values: kind === 'wheel' ? '' : items.map(it => it.value).join() };
+    animUntil = performance.now() + longest * 1000 + 100;
+    clearTimeout(landTimer);
+    landTimer = setTimeout(() => {
+      if (kind === 'wheel') els.forEach(e => {
+        e.classList.add('landed');
+        e.querySelector(`[data-pocket="${e.pocket}"]`)?.classList.add('win');
+      });
+      if (pending) { const s = pending; pending = null; apply(s); }
+    }, longest * 1000 + 50);
+  }
+
+  // ---- Game state from the phone -----------------------------------------------
+  let timer = null;      // { ms, running, at, overtime, over }
+  let hitId = null;
+  let flashId = null;
+  let pending = null;    // a state that arrived during a roll; its stage part waits for the landing
+
+  const formatTime = ms => {
+    const sec = Math.ceil(ms / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  };
+  function renderTimer() {
+    const el = $('timer');
+    el.hidden = !timer;
+    if (!timer) return;
+    const left = Math.max(0, timer.ms - (timer.running ? performance.now() - timer.at : 0));
+    el.textContent = timer.overtime || formatTime(left);
+    el.classList.toggle('overtime', !!timer.overtime);
+    el.classList.toggle('paused', !timer.running && !timer.overtime && !timer.over);
+    el.classList.toggle('low', !!timer.overtime || (left > 0 && left <= 10000));
+  }
+  setInterval(renderTimer, 200);
+
+  function apply(s) {
+    document.body.classList.remove('waiting');
+    if (s.lang && TEXTS[s.lang]) lang = s.lang;
+    document.documentElement.lang = lang;
+    document.body.classList.toggle('free', !s.game);
+    document.body.classList.toggle('summary', !!s.summary);
+
+    // Stage: rebuild only if it shows something else (not during a roll: that lands by itself).
+    const st = s.stage;
+    const differs = st.mode !== shown.mode || st.count !== shown.count
+      || (st.mode !== 'wheel' && st.values.join() !== shown.values);
+    if (performance.now() < animUntil) {
+      if (differs) pending = s;
+    } else if (differs) {
+      buildStill(st);
+    }
+    $('total').innerHTML = s.game ? '' : (s.total || '');
+
+    if (!s.game) {
+      $('hit').hidden = true;
+      timer = null;
+      renderTimer();
+      return;
+    }
+    $('head').textContent = s.head || '';
+    timer = s.timer ? { ...s.timer, at: performance.now() } : null;
+    renderTimer();
+    $('players').innerHTML = s.players || '';
+    $('players').classList.toggle('r2', !!s.r2);
+    $('giftInfo').hidden = !s.giftInfo;
+    if (s.giftInfo) {
+      $('giftInfo').textContent = s.giftInfo.text;
+      $('giftInfo').classList.toggle('ok', !!s.giftInfo.ok);
+    }
+    $('prompt').innerHTML = s.prompt || '';
+    $('results').hidden = s.results == null;
+    $('results').innerHTML = s.results || '';
+
+    // Banner above the die: keep it running if it's the same one as before.
+    const hit = $('hit');
+    if (!s.hit) {
+      hit.hidden = true;
+      hit.replaceChildren();
+      hitId = null;
+    } else if (s.hit.id !== hitId) {
+      hitId = s.hit.id;
+      const b = document.createElement('span');
+      b.className = 'gift';
+      b.textContent = s.hit.text;
+      b.style.animationDelay = `${-s.hit.age}ms`;
+      hit.replaceChildren(b);
+      hit.hidden = false;
+    }
+    if (s.flash && s.flash.id !== flashId) {
+      flashId = s.flash.id;
+      if (s.flash.age < 2500) {
+        const f = $('flash');
+        f.classList.remove('on');
+        void f.offsetWidth;
+        f.classList.add('on');
+      }
+    }
+  }
+
+  function handle(msg, reply) {
+    if (msg.type === 'state') apply(msg);
+    else if (msg.type === 'roll') animateRoll(msg);
+    else if (msg.type === 'ping' && reply) reply({ type: 'pong', id: msg.id });
+  }
+
+  function showWaiting() {
+    $('waitText').textContent = TEXTS[lang].wait;
+    $('waitHelp').textContent = TEXTS[lang].help;
+  }
+  showWaiting();
+
+  // Outside a Chromecast (e.g. a test in a desktop browser) the page can be driven by tvHandle().
+  window.tvHandle = msg => handle(msg);
+  if (!/CrKey/.test(navigator.userAgent) || !window.cast || !cast.framework) return;
+
+  const context = cast.framework.CastReceiverContext.getInstance();
   context.addCustomMessageListener(NS, e => {
     const msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-    if (msg.type === 'ping') context.sendCustomMessage(NS, e.senderId, { type: 'pong', id: msg.id });
-    if (msg.type === 'roll') showValue(msg.value);
-    if (msg.type === 'hello') {
-      showValue('👋');
-      context.sendCustomMessage(NS, e.senderId, { type: 'info', text: $('info').textContent });
-    }
+    handle(msg, data => context.sendCustomMessage(NS, e.senderId, data));
   });
-  context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED,
-    () => setStatus(`Verbunden (${senders()})`, true));
-  context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,
-    () => setStatus(senders() ? `Verbunden (${senders()})` : 'Handy getrennt', senders() > 0));
-
+  const senders = () => context.getSenders().length;
+  context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED, () => { $('conn').textContent = ''; });
+  context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
+    if (!senders()) $('conn').textContent = TEXTS[lang].gone;
+  });
   context.start({
     customNamespaces: { [NS]: cast.framework.system.MessageType.JSON },
     disableIdleTimeout: true,     // no media plays, so don't let the Chromecast close the app
-    skipPlayersLoad: true,        // we don't play video or audio
+    skipPlayersLoad: true,
   });
-  setStatus('Warte auf das Handy …');
 })();
 </script>
 </body>
