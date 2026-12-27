@@ -8,12 +8,18 @@ A tiny single-page dice roller (`index.html`, no dependencies, no build step).
   roulette-style **Wheel** with 24 pockets (each number 1–6 four times) that spins down under a
   pointer.
 - **Game mode** (one device passed from player to player; "Start a game"). Each turn is one
-  roll of one die/wheel. So far only round 1 is implemented:
-  - **Round 1:** players take turns until everyone has rolled a six. In the first go-around each
-    player enters their name before rolling; right after a roll the next player can enter theirs.
-    When the phone is back with the first player, they tap "I'm <first player> again". From then on
-    players who already have a six are skipped (shown green in the player list). At the end the
-    app lists the order in which players got their six.
+  roll of one die/wheel. "Start a game" (and "New game") first asks how the names are entered:
+  - **Names at first roll:** in the first go-around each player enters their name before rolling;
+    right after a roll the next player can enter theirs. When the phone is back with the first
+    player, they tap "I'm <first player> again".
+  - **Enter names now:** all players are typed in before the game, in the order of play (↑ ↓ to
+    reorder, ✕ to remove; at least 2). The game knows the order from the first roll. The list is
+    prefilled with the players of the current game or the last list entered.
+
+  The choice is remembered for the next game.
+  - **Round 1:** players take turns until everyone has rolled a six. Players who already have a
+    six are skipped (shown green in the player list). At the end the app lists the order in which
+    players got their six.
   - **Round 2** (timer, length in the settings, default 5 min): the phone goes around in the same
     order, now with every player, starting with the player after the one who finished round 1
     last. Whenever a good number comes up, the screen flashes green and shows "Pass the gifts
@@ -62,6 +68,10 @@ round, timer, players and prompts on the right, the green flash and banners on a
 - The phone sends the TV the current view after every change (texts already translated) and
   every roll with its result and timing, so the TV animates the same roll at the same time.
   Channel: `urn:x-cast:dice-roller`. The TV counts the timer down by itself between updates.
+- While casting, the phone pings the TV every 2 s and shows the round trip at the bottom left
+  (`TV <last> ms · max <highest of the last 30 s> ms`). As soon as the phone starts moving it sends
+  an extra ping, so Wi-Fi on both devices is awake before the roll goes out (Wi-Fi power saving
+  otherwise delays the first message after a pause).
 - Mirroring the whole phone screen also works (use landscape, see above) but lags more.
 - `tv-test/` holds the test pages used to find this route (Presentation API, Cast app launch,
   connection and round-trip time to our Cast app).

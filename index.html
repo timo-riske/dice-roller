@@ -383,6 +383,28 @@
   }
   .goods button[aria-pressed="true"] { background: #2e9e5b; border-color: #2e9e5b; color: #fff; }
   dialog.settings .btn { display: block; margin: 1.3rem 0 0 auto; padding: .55rem 1.4rem; }
+  /* New game: how the names are entered */
+  #newGameDlg { max-height: calc(100dvh - 2rem); overflow: auto; }
+  #newGameDlg .modes { width: fit-content; }
+  .ng-help { color: var(--muted); font-size: .9rem; line-height: 1.4; margin: .8rem 0; }
+  .ng-names { list-style: none; margin: 0 0 .6rem; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+  .ng-names li { display: flex; align-items: center; gap: .2rem; background: #33405f; border-radius: .6rem; padding: .15rem .2rem .15rem .7rem; }
+  .ng-names .num { color: var(--muted); min-width: 1.5rem; }
+  .ng-names .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .ng-names button {
+    font: inherit; font-size: 1.1rem; width: 2.3rem; height: 2.3rem; flex: none;
+    border: 0; border-radius: .5rem; background: transparent; color: var(--fg); cursor: pointer;
+  }
+  .ng-names button:disabled { opacity: .2; cursor: default; }
+  .ng-add { display: flex; gap: .5rem; }
+  .ng-add input {
+    flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; padding: .5rem .8rem;
+    border-radius: .6rem; border: 2px solid var(--muted); background: #16203a; color: var(--fg);
+  }
+  .ng-add input:focus { outline: none; border-color: var(--accent); }
+  dialog.settings .ng-add .btn { margin: 0; padding: .45rem 1.1rem; }
+  .ng-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin-top: 1.3rem; }
+  dialog.settings .ng-buttons .btn { margin: 0; }
   .results { margin: 0; padding-left: 1.6rem; font-size: 1.1rem; line-height: 1.7; }
   .results span { color: var(--muted); font-size: .95rem; }
 
@@ -416,6 +438,9 @@
   .cast { right: calc(max(.6rem, env(safe-area-inset-right)) + 2.8rem); padding: .55rem; }
   .cast svg { width: 100%; height: 100%; }
   .cast.on { color: var(--accent); }
+  /* Response time of the TV while casting (measurement, small and out of the way) */
+  .tv-lag { position: fixed; left: max(.5rem, env(safe-area-inset-left)); bottom: max(.3rem, env(safe-area-inset-bottom));
+            font-size: .7rem; opacity: .55; pointer-events: none; font-variant-numeric: tabular-nums; z-index: 5; }
   body.in-game .cast { right: calc(max(.6rem, env(safe-area-inset-right)) + 5.6rem); }
   body.cast-avail.in-game .game-head { padding-right: 8.2rem; }
 
@@ -519,6 +544,7 @@
 </head>
 <body>
   <button type="button" class="gear" id="openSettings" aria-label="Settings" data-i18n-aria="settings">&#9881;&#xFE0E;</button>
+  <div class="tv-lag" id="tvLag" hidden></div>
   <button type="button" class="gear cast" id="castBtn" hidden>
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/>
@@ -585,6 +611,28 @@
       </span>
     </div>
     <form method="dialog"><button class="btn" data-i18n="done">Done</button></form>
+  </dialog>
+
+  <dialog class="settings" id="newGameDlg">
+    <h2 data-i18n="startGame">Start a game</h2>
+    <div class="modes" role="group" data-i18n-aria="namesHow">
+      <button type="button" data-names="each" data-i18n="namesEach"></button>
+      <button type="button" data-names="list" data-i18n="namesList"></button>
+    </div>
+    <p class="ng-help" id="ngHelp"></p>
+    <div id="ngListPart" hidden>
+      <ol class="ng-names" id="ngNames"></ol>
+      <div class="ng-add">
+        <input id="ngInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="next"
+               data-i18n-ph="playerName" data-i18n-aria="playerName">
+        <button type="button" class="btn small" id="ngAdd" data-i18n="add"></button>
+      </div>
+      <div class="error" id="ngError"></div>
+    </div>
+    <div class="ng-buttons">
+      <button type="button" class="btn" id="ngCancel" data-i18n="cancel"></button>
+      <button type="button" class="btn primary" id="ngStart" data-i18n="letsGo"></button>
+    </div>
   </dialog>
 
   <div class="flash" id="flash" aria-hidden="true"></div>
@@ -732,6 +780,19 @@
       onRoll: (v, r) => `${v} on roll ${r}`,
       startRound: (n, time) => `Start round ${n} (${time})`,
       newGame: 'New game',
+      namesHow: 'How players enter their names',
+      namesEach: 'Names at first roll',
+      namesList: 'Enter names now',
+      namesEachHelp: 'Each player types their name right before their first roll. The order is set by passing the phone around.',
+      namesListHelp: 'Enter all players in the order of play (↑ ↓ to change it). The game knows the order from the first roll.',
+      playerName: 'Player name',
+      add: 'Add',
+      moveUp: name => `Move ${name} up`,
+      moveDown: name => `Move ${name} down`,
+      removeName: name => `Remove ${name}`,
+      needTwo: 'Enter at least 2 players.',
+      cancel: 'Cancel',
+      letsGo: 'Let’s go',
       backToFree: 'Back to free rolling',
       giftsPassedTimes: h => `Gifts passed ${h} ${plural(h, 'time', 'times')}.`,
       round2Over: 'Round 2 is over.',
@@ -820,6 +881,19 @@
       onRoll: (v, r) => `${v} im ${r}. Wurf`,
       startRound: (n, time) => `Runde ${n} starten (${time})`,
       newGame: 'Neues Spiel',
+      namesHow: 'Wie die Spieler ihre Namen eingeben',
+      namesEach: 'Namen beim ersten Wurf',
+      namesList: 'Namen jetzt eingeben',
+      namesEachHelp: 'Jeder gibt seinen Namen direkt vor seinem ersten Wurf ein. Die Reihenfolge ergibt sich beim Weitergeben des Handys.',
+      namesListHelp: 'Alle Spieler in der Reihenfolge eingeben, in der gewürfelt wird (mit ↑ ↓ umsortieren). Das Spiel kennt die Reihenfolge dann schon beim ersten Wurf.',
+      playerName: 'Name',
+      add: 'Hinzufügen',
+      moveUp: name => `${name} nach oben`,
+      moveDown: name => `${name} nach unten`,
+      removeName: name => `${name} entfernen`,
+      needTwo: 'Mindestens 2 Spieler eingeben.',
+      cancel: 'Abbrechen',
+      letsGo: 'Los geht’s',
       backToFree: 'Zurück zum freien Würfeln',
       giftsPassedTimes: h => `Geschenke ${h}-mal weitergegeben.`,
       round2Over: 'Runde 2 ist vorbei.',
@@ -1272,8 +1346,14 @@
     return false;
   }
 
-  function startGame() {
-    game = { round: 1, goAround: 1, setupDone: false, players: [], turn: 0, phase: 'name', last: null, prev: null };
+  const newPlayer = name => ({ name, done: false, doneAt: null, doneValue: null, rolls: 0 });
+
+  // names: all players in the order of play, entered before the game (otherwise each player
+  // enters their name at their first roll).
+  function startGame(names) {
+    const known = Array.isArray(names) && names.length >= 2;
+    game = { round: 1, goAround: 1, setupDone: known, players: known ? names.map(newPlayer) : [],
+             turn: 0, phase: known ? 'ready' : 'name', last: null, prev: null };
     enterFullscreen();
     keepAwake(true);
     saveGame();
@@ -1301,7 +1381,7 @@
   function gameRolled(value) {
     if (game.round >= 2) return timedRolled(value);
     if (game.phase === 'name') {
-      game.players.push({ name: pendingName, done: false, doneAt: null, doneValue: null, rolls: 0 });
+      game.players.push(newPlayer(pendingName));
       game.turn = game.players.length - 1;
     }
     const player = game.players[game.turn];
@@ -1658,7 +1738,7 @@
       actionsEl.append(
         el('button', { type: 'button', class: 'btn primary', onclick: () => startTimedRound(2) },
           t('startRound', 2, formatTime(roundMinutes[2] * 60000))),
-        el('button', { type: 'button', class: 'btn', onclick: startGame }, t('newGame')),
+        el('button', { type: 'button', class: 'btn', onclick: openNewGame }, t('newGame')),
         el('button', { type: 'button', class: 'btn', onclick: endGame }, t('backToFree')),
       );
     } else if (phase === 'over') {
@@ -1674,7 +1754,7 @@
         actionsEl.append(
           el('button', { type: 'button', class: 'btn primary', onclick: () => startTimedRound(3) },
             t('startRound', 3, formatTime(roundMinutes[3] * 60000))),
-          el('button', { type: 'button', class: 'btn', onclick: startGame }, t('newGame')),
+          el('button', { type: 'button', class: 'btn', onclick: openNewGame }, t('newGame')),
           el('button', { type: 'button', class: 'btn', onclick: endGame }, t('backToFree')),
         );
       } else {
@@ -1691,7 +1771,7 @@
           return li;
         }));
         actionsEl.append(
-          el('button', { type: 'button', class: 'btn primary', onclick: startGame }, t('newGame')),
+          el('button', { type: 'button', class: 'btn primary', onclick: openNewGame }, t('newGame')),
           el('button', { type: 'button', class: 'btn', onclick: endGame }, t('backToFree')),
         );
       }
@@ -1699,7 +1779,93 @@
     updateRollBtn();
   }
 
-  document.getElementById('newGame').addEventListener('click', startGame);
+  document.getElementById('newGame').addEventListener('click', openNewGame);
+
+  // ---- New game dialog: names at the first roll, or all names now (in the order of play) ----
+  const NAMES_MODE_KEY = 'dice-names-mode';   // 'each' | 'list'
+  const NAMES_KEY = 'dice-names';             // the last list entered, for the next game
+  const newGameDlg = document.getElementById('newGameDlg');
+  const ngNames = document.getElementById('ngNames');
+  const ngInput = document.getElementById('ngInput');
+  const ngError = document.getElementById('ngError');
+  const ngStart = document.getElementById('ngStart');
+  let ngMode = localStorage.getItem(NAMES_MODE_KEY) === 'list' ? 'list' : 'each';
+  let ngList = [];
+
+  function openNewGame() {
+    // Start from the players of the game that's on (same group again), else the last list.
+    if (game && game.players.length >= 2) ngList = game.players.map(p => p.name);
+    else {
+      try { ngList = JSON.parse(localStorage.getItem(NAMES_KEY)) || []; } catch { ngList = []; }
+      if (!Array.isArray(ngList)) ngList = [];
+    }
+    ngInput.value = '';
+    renderNewGame();
+    newGameDlg.showModal();
+    if (ngMode === 'list' && !ngList.length) ngInput.focus();
+    else ngStart.focus();
+  }
+
+  function ngProblem() {
+    const name = ngInput.value.trim();
+    if (name && ngList.some(n => n.toLowerCase() === name.toLowerCase())) return t('alreadyPlaying', name);
+    return '';
+  }
+
+  function renderNewGame() {
+    newGameDlg.querySelectorAll('[data-names]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.names === ngMode)));
+    document.getElementById('ngHelp').textContent = t(ngMode === 'list' ? 'namesListHelp' : 'namesEachHelp');
+    document.getElementById('ngListPart').hidden = ngMode !== 'list';
+    ngNames.replaceChildren(...ngList.map((name, i) => {
+      const li = el('li');
+      const move = (to) => { ngList.splice(to, 0, ngList.splice(i, 1)[0]); renderNewGame(); };
+      li.append(
+        el('span', { class: 'num' }, `${i + 1}.`),
+        el('span', { class: 'n' }, name),
+        el('button', { type: 'button', 'aria-label': t('moveUp', name), disabled: i === 0, onclick: () => move(i - 1) }, '↑'),
+        el('button', { type: 'button', 'aria-label': t('moveDown', name), disabled: i === ngList.length - 1, onclick: () => move(i + 1) }, '↓'),
+        el('button', { type: 'button', 'aria-label': t('removeName', name), onclick: () => { ngList.splice(i, 1); renderNewGame(); } }, '✕'),
+      );
+      return li;
+    }));
+    const problem = ngProblem();
+    ngError.textContent = problem || (ngMode === 'list' && ngList.length < 2 && ngList.length ? t('needTwo') : '');
+    document.getElementById('ngAdd').disabled = !ngInput.value.trim() || !!problem;
+    // A name still in the field counts as added when starting.
+    const pending = ngInput.value.trim() && !problem ? 1 : 0;
+    ngStart.disabled = ngMode === 'list' && ngList.length + pending < 2;
+  }
+
+  function ngAddName() {
+    const name = ngInput.value.trim();
+    if (!name || ngProblem()) return;
+    ngList.push(name);
+    ngInput.value = '';
+    renderNewGame();
+    ngInput.focus();
+  }
+
+  newGameDlg.querySelectorAll('[data-names]').forEach(b => b.addEventListener('click', () => {
+    ngMode = b.dataset.names;
+    localStorage.setItem(NAMES_MODE_KEY, ngMode);
+    renderNewGame();
+    if (ngMode === 'list' && !ngList.length) ngInput.focus();
+  }));
+  ngInput.addEventListener('input', renderNewGame);
+  ngInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); ngAddName(); }
+  });
+  document.getElementById('ngAdd').addEventListener('click', ngAddName);
+  document.getElementById('ngCancel').addEventListener('click', () => newGameDlg.close());
+  ngStart.addEventListener('click', () => {
+    if (ngMode === 'list') {
+      ngAddName();
+      if (ngList.length < 2) return;
+      localStorage.setItem(NAMES_KEY, JSON.stringify(ngList));
+    }
+    newGameDlg.close();
+    startGame(ngMode === 'list' ? ngList.slice() : null);
+  });
   document.getElementById('endGame').addEventListener('click', () => {
     if ((game.round === 3 && game.phase === 'over') || confirm(t('confirmEnd'))) endGame();
   });
@@ -1762,6 +1928,7 @@
   const COOLDOWN_MS = 900;     // shaking must pause this long before it can roll again
   const CALM_DELTA = 3;        // below this the phone counts as held still
   const CALM_MS = 800;         // how long it must be still before a new player's shake counts
+  const WAKE_DELTA = 6;        // movement that wakes the connection to the TV ahead of a roll
   let last = null;
   let lastShake = 0;
   let motionSeen = false;
@@ -1784,6 +1951,7 @@
     if (last) {
       const delta = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
       const now = performance.now();
+      if (delta > WAKE_DELTA) tvWake();   // a shake is starting: wake the Wi-Fi link to the TV
       if (!shakeArmed) {
         if (delta > CALM_DELTA) calmSince = now;
         else if (now - calmSince > CALM_MS) shakeArmed = true;
@@ -1875,6 +2043,55 @@
     setTimeout(() => { tvQueued = false; tvSend(tvState()); }, 0);
   }
 
+  // Measurement and keep-alive: a ping every 2 s while casting; the TV answers with a pong, and
+  // the round trip (last one, highest of the last 30 s) shows in the corner. Wi-Fi on the phone
+  // and the Chromecast dozes off when idle, so the first message after a pause can be slow: a
+  // ping as soon as the phone starts moving (tvWake) wakes both up before the roll is sent.
+  const PING_MS = 2000;
+  const tvLagEl = document.getElementById('tvLag');
+  let pingId = 0, pingTimer = null, lastWake = 0;
+  const pingsOut = new Map();   // id -> time sent
+  let rtts = [];                // [time, ms]
+  function tvPing() {
+    if (!castSession) return;
+    const id = ++pingId, now = performance.now();
+    pingsOut.set(id, now);
+    for (const [k, at] of pingsOut) if (now - at > 10000) pingsOut.delete(k);
+    tvSend({ type: 'ping', id });
+  }
+  function tvPong(id) {
+    const sent = pingsOut.get(id);
+    if (sent == null) return;
+    pingsOut.delete(id);
+    const now = performance.now(), ms = Math.round(now - sent);
+    rtts = rtts.filter(([at]) => now - at < 30000);
+    rtts.push([now, ms]);
+    const max = Math.max(...rtts.map(r => r[1]));
+    tvLagEl.textContent = `TV ${ms} ms · max ${max} ms`;
+    tvLagEl.hidden = false;
+  }
+  function tvWake() {
+    const now = performance.now();
+    if (!castSession || now - lastWake < 1000) return;
+    lastWake = now;
+    tvPing();
+  }
+  function tvLinked(session) {
+    castSession = session;
+    clearInterval(pingTimer);
+    pingsOut.clear();
+    rtts = [];
+    tvLagEl.hidden = true;
+    if (!session) return;
+    session.addMessageListener(CAST_NS, (ns, data) => {
+      let msg;
+      try { msg = typeof data === 'string' ? JSON.parse(data) : data; } catch { return; }
+      if (msg && msg.type === 'pong') tvPong(msg.id);
+    });
+    pingTimer = setInterval(tvPing, PING_MS);
+    tvPing();
+  }
+
   window.__onGCastApiAvailable = available => {
     if (!available) return;
     const ctx = cast.framework.CastContext.getInstance();
@@ -1898,10 +2115,10 @@
     ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, e => {
       const S = cast.framework.SessionState;
       if (e.sessionState === S.SESSION_STARTED || e.sessionState === S.SESSION_RESUMED) {
-        castSession = ctx.getCurrentSession();
+        tvLinked(ctx.getCurrentSession());
         tvSync();
       } else if (e.sessionState === S.SESSION_ENDED) {
-        castSession = null;
+        tvLinked(null);
       }
       btn.classList.toggle('on', !!castSession);
     });
